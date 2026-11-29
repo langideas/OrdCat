@@ -61,7 +61,9 @@ create or replace function public.cancel_recent(p_ip_hash text, p_email text) re
 language sql stable security definer set search_path = public as $$
   select json_build_object(
     'ip', (select count(*) from cancel_requests where ip_hash = p_ip_hash and received_at > now() - interval '1 hour'),
-    'email', (select count(*) from cancel_requests where lower(email) = lower(trim(p_email)) and received_at > now() - interval '1 hour'))
+    'email', (select count(*) from cancel_requests where lower(email) = lower(trim(p_email)) and received_at > now() - interval '1 hour'),
+    'ip_day', (select count(*) from cancel_requests where ip_hash = p_ip_hash and received_at > now() - interval '24 hours'),
+    'email_day', (select count(*) from cancel_requests where lower(email) = lower(trim(p_email)) and received_at > now() - interval '24 hours'))
 $$;
 
 revoke all on function public.cancel_find_user(text), public.cancel_recent(text, text) from public, anon, authenticated;

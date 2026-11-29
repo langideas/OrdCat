@@ -36,7 +36,9 @@ end $$;
 create or replace function public.ord_is_member(p_user uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from subscriptions s
-                 where s.user_id = p_user and s.skill in ('pro', 'max') and s.status not in ('expired', 'unpaid', 'canceled', 'incomplete_expired')
+                 where s.user_id = p_user and s.skill in ('pro', 'max')
+                   and (s.status in ('active', 'trialing', 'past_due')
+                        or (s.provider = 'lemon' and s.status in ('on_trial', 'cancelled')))
                    and coalesce(s.ends_at, s.renews_at, now() + interval '32 days') > now());
 $$;
 
@@ -45,7 +47,8 @@ language sql stable security definer set search_path = public as $$
   select coalesce((select case when bool_or(s.skill = 'max') then 'max' else 'pro' end
                    from subscriptions s
                    where s.user_id = p_user and s.skill in ('pro', 'max')
-                     and s.status not in ('expired', 'unpaid', 'canceled', 'incomplete_expired')
+                     and (s.status in ('active', 'trialing', 'past_due')
+                          or (s.provider = 'lemon' and s.status in ('on_trial', 'cancelled')))
                      and coalesce(s.ends_at, s.renews_at, now() + interval '32 days') > now()
                    having count(*) > 0), 'free');
 $$;
@@ -60,7 +63,9 @@ $$;
 create or replace function public.ord_has_skill(p_user uuid, p_skill text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from subscriptions s
-                 where s.user_id = p_user and s.skill = p_skill and s.status not in ('expired', 'unpaid')
+                 where s.user_id = p_user and s.skill = p_skill
+                   and (s.status in ('active', 'trialing', 'past_due')
+                        or (s.provider = 'lemon' and s.status in ('on_trial', 'cancelled')))
                    and coalesce(s.ends_at, s.renews_at, now() + interval '32 days') > now());
 $$;
 
@@ -126,6 +131,19 @@ begin
     if w.plan <> 'free' then
       update credit_wallets set plan = 'free', monthly_left = 0, period_end = null, updated_at = now()
        where user_id = p_user returning * into w;
+    end if;
+    return w;
+  end if;
+  -- Renewal failed (Stripe past_due, retrying): the plan stays, but the next month of credits waits for invoice.paid
+  -- (credit_new_period). Last period's unused credits don't roll over.
+  if w.plan = p and w.period_end is not null and w.period_end <= now()
+     and exists (select 1 from subscriptions s where s.user_id = p_user and s.skill = p
+                   and s.provider = 'stripe' and s.status = 'past_due')
+     and not exists (select 1 from subscriptions s where s.user_id = p_user and s.skill = p
+                       and s.status in ('active', 'trialing')
+                       and coalesce(s.ends_at, s.renews_at, now() + interval '32 days') > now()) then
+    if w.monthly_left <> 0 then
+      update credit_wallets set monthly_left = 0, updated_at = now() where user_id = p_user returning * into w;
     end if;
     return w;
   end if;
@@ -213,6 +231,118 @@ begin
   return (w.monthly_left - take_m) + (w.bonus - take_b);
 end $$;
 
+-- chat-proxy (billing_fix.sql, S1): reserve before calling the model, settle after.
+alter table public.usage_ledger add column if not exists res_m int not null default 0;          -- 这行从本月额度扣了多少
+alter table public.usage_ledger add column if not exists res_b int not null default 0;          -- 从 bonus（试用 / 加油包）扣了多少
+alter table public.usage_ledger add column if not exists settled boolean not null default true; -- false = 只预扣，回答还没结束
+
+-- Admit + reserve in one locked step. p_base = credits of one message before the model multiplier (1, +1 with a picture);
+-- p_mult = the premium model's multiplier the app asked for (only Max gets it). The ledger row is written now, so the
+-- per-minute limit and the daily cap count it even if the client never reads the end of the stream.
+create or replace function public.proxy_reserve(p_user uuid, p_base int default 1, p_mult int default 1) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  w credit_wallets;
+  used int;
+  slow int;
+  recent int;
+  mult int;
+  n int;
+  take_m int;
+  take_b int;
+  lid bigint;
+begin
+  if p_user is null then raise exception 'proxy_reserve: no user'; end if;
+  perform ord_wallet_sync(p_user);
+  select * into w from credit_wallets where user_id = p_user for update;     -- one request per user at a time from here
+  select coalesce(sum(credits) filter (where tier = 'hosted'), 0), count(*) filter (where tier = 'slow')
+    into used, slow from usage_ledger where user_id = p_user and at > date_trunc('day', now());
+  select count(*) into recent from usage_ledger where user_id = p_user and at > now() - interval '1 minute';
+  if recent >= (case when w.plan = 'max' then 40 else 20 end) then
+    return json_build_object('ok', false, 'plan', w.plan, 'reason', 'too_fast');
+  end if;
+  if w.monthly_left + w.bonus > 0 and used < ord_daily_cap(w.plan) then
+    mult := case when w.plan = 'max' then greatest(coalesce(p_mult, 1), 1) else 1 end;
+    n := greatest(coalesce(p_base, 1), 1) * mult;
+    take_m := least(n, greatest(w.monthly_left, 0));
+    take_b := least(n - take_m, greatest(w.bonus, 0));
+    update credit_wallets set monthly_left = monthly_left - take_m, bonus = bonus - take_b, updated_at = now()
+     where user_id = p_user;
+    insert into usage_ledger (user_id, tier, model, credits, res_m, res_b, settled)
+    values (p_user, 'hosted', '', take_m + take_b, take_m, take_b, false) returning id into lid;
+    return json_build_object('ok', true, 'tier', 'hosted', 'plan', w.plan, 'left', w.monthly_left + w.bonus,
+                             'ledger_id', lid, 'mult', mult, 'reserved', take_m + take_b);
+  end if;
+  if slow < ord_slow_cap(w.plan) then
+    insert into usage_ledger (user_id, tier, model, credits, settled) values (p_user, 'slow', '', 0, false) returning id into lid;
+    return json_build_object('ok', true, 'tier', 'slow', 'plan', w.plan, 'ledger_id', lid, 'mult', 1, 'reserved', 0,
+                             'reason', case when used >= ord_daily_cap(w.plan) then 'daily_cap' else 'no_credits' end);
+  end if;
+  return json_build_object('ok', false, 'plan', w.plan, 'reason', 'slow_cap');
+end $$;
+
+-- After the answer: the real credits (monthly first, then bonus), tokens and cost. Takes more or gives back the difference.
+-- Only once per row (a second call returns null).
+create or replace function public.proxy_settle(p_ledger bigint, p_credits int, p_model text,
+                                               p_prompt int, p_completion int, p_cost numeric) returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  l usage_ledger;
+  w credit_wallets;
+  n int;
+  d int;
+  m int := 0;
+  b int := 0;
+  back_b int;
+  back_m int;
+begin
+  select * into l from usage_ledger where id = p_ledger for update;
+  if not found or l.settled then return null; end if;
+  select * into w from credit_wallets where user_id = l.user_id for update;
+  if l.tier = 'hosted' then
+    n := greatest(coalesce(p_credits, 0), 0);
+    d := n - l.credits;
+    if d > 0 then
+      m := least(d, greatest(w.monthly_left, 0));
+      b := least(d - m, greatest(w.bonus, 0));
+      update credit_wallets set monthly_left = monthly_left - m, bonus = bonus - b, updated_at = now() where user_id = l.user_id;
+    elsif d < 0 then
+      back_b := least(-d, l.res_b);
+      back_m := least(-d - back_b, l.res_m);
+      update credit_wallets set bonus = bonus + back_b,
+                                monthly_left = least(monthly_left + back_m, greatest(ord_quota(plan), monthly_left)),
+                                updated_at = now()
+       where user_id = l.user_id;
+      m := -back_m; b := -back_b;
+    end if;
+  end if;
+  update usage_ledger
+     set credits = case when l.tier = 'hosted' then l.credits + m + b else 0 end,
+         res_m = l.res_m + m, res_b = l.res_b + b,
+         model = left(coalesce(nullif(p_model, ''), l.model), 80),
+         prompt_tokens = coalesce(p_prompt, 0), completion_tokens = coalesce(p_completion, 0),
+         cost_usd = coalesce(p_cost, 0), settled = true
+   where id = p_ledger;
+  select * into w from credit_wallets where user_id = l.user_id;
+  return w.monthly_left + w.bonus;
+end $$;
+
+-- Upstream failed / not configured before anything was answered: give the reservation back and drop the row
+-- (as before: a failed call costs nothing and doesn't count towards the per-minute limit).
+create or replace function public.proxy_release(p_ledger bigint) returns void
+language plpgsql security definer set search_path = public as $$
+declare l usage_ledger;
+begin
+  select * into l from usage_ledger where id = p_ledger for update;
+  if not found or l.settled then return; end if;
+  perform 1 from credit_wallets where user_id = l.user_id for update;
+  update credit_wallets set bonus = bonus + l.res_b,
+                            monthly_left = least(monthly_left + l.res_m, greatest(ord_quota(plan), monthly_left)),
+                            updated_at = now()
+   where user_id = l.user_id;
+  delete from usage_ledger where id = p_ledger;
+end $$;
+
 -- Stripe webhook: a paid top-up adds bonus credits once.
 create or replace function public.credit_topup(p_session text, p_user uuid, p_credits int) returns boolean
 language plpgsql security definer set search_path = public as $$
@@ -225,21 +355,41 @@ exception when unique_violation then
   return false;
 end $$;
 
--- Stripe webhook: a new paid period (invoice paid) starts a fresh month of credits.
-create or replace function public.credit_new_period(p_user uuid) returns void
+-- Stripe webhook: a new paid period (invoice paid) starts a fresh month of credits, once per invoice (billing_fix.sql, M2).
+create table if not exists public.credit_periods (
+  invoice_id text primary key,              -- Stripe invoice id (in_…)
+  user_id uuid not null references auth.users(id) on delete cascade,
+  at timestamptz not null default now()
+);
+alter table public.credit_periods enable row level security;
+revoke all on table public.credit_periods from public, anon, authenticated;
+grant all on table public.credit_periods to service_role;
+
+drop function if exists public.credit_new_period(uuid);
+create or replace function public.credit_new_period(p_user uuid, p_invoice text) returns boolean
 language plpgsql security definer set search_path = public as $$
+declare n int;
 begin
+  if p_user is null or coalesce(p_invoice, '') = '' then raise exception 'credit_new_period: user and invoice required'; end if;
+  insert into credit_periods (invoice_id, user_id) values (p_invoice, p_user) on conflict (invoice_id) do nothing;
+  get diagnostics n = row_count;
+  if n = 0 then return false; end if;                       -- this invoice already started its period
   insert into credit_wallets (user_id) values (p_user) on conflict do nothing;
   update credit_wallets set period_end = null where user_id = p_user;
   perform ord_wallet_sync(p_user);
+  return true;
 end $$;
 
 revoke all on function public.ord_wallet_sync(uuid), public.proxy_admit(uuid),
   public.consume_credits(uuid, text, int, text, int, int, numeric), public.credit_topup(text, uuid, int),
-  public.credit_new_period(uuid), public.ord_plan(uuid) from public, anon, authenticated;
+  public.credit_new_period(uuid, text), public.ord_plan(uuid),
+  public.proxy_reserve(uuid, int, int), public.proxy_settle(bigint, int, text, int, int, numeric), public.proxy_release(bigint)
+  from public, anon, authenticated;
 grant execute on function public.ord_wallet_sync(uuid), public.proxy_admit(uuid),
   public.consume_credits(uuid, text, int, text, int, int, numeric), public.credit_topup(text, uuid, int),
-  public.credit_new_period(uuid), public.ord_plan(uuid) to service_role;
+  public.credit_new_period(uuid, text), public.ord_plan(uuid),
+  public.proxy_reserve(uuid, int, int), public.proxy_settle(bigint, int, text, int, int, numeric), public.proxy_release(bigint)
+  to service_role;
 grant execute on function public.credits_status() to authenticated;
 grant execute on function public.ord_quota(text), public.ord_daily_cap(text), public.ord_slow_cap(text) to authenticated;
 revoke all on function public.ord_member_tier(uuid), public.ord_has_skill(uuid, text) from public, anon;

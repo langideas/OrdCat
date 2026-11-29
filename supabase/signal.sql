@@ -76,11 +76,13 @@ begin
   return n;
 end $$;
 
--- Any subscription still valid (same rule as the app: expired / unpaid don't count; no date = 32 days from now).
+-- Any subscription still valid (status whitelist active / trialing / past_due + old Lemon on_trial / cancelled, billing_fix.sql M4;
+-- no date = 32 days from now). membership.sql replaces this with the Pro / Max-only version.
 create or replace function public.ord_is_member(p_user uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from subscriptions s
-                 where s.user_id = p_user and s.status not in ('expired', 'unpaid')
+                 where s.user_id = p_user
+                   and s.status in ('active', 'trialing', 'past_due', 'on_trial', 'cancelled')   -- on_trial / cancelled = Lemon only
                    and coalesce(s.ends_at, s.renews_at, now() + interval '32 days') > now());
 $$;
 
@@ -88,7 +90,8 @@ $$;
 create or replace function public.ord_has_skill(p_user uuid, p_skill text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from subscriptions s
-                 where s.user_id = p_user and s.skill = p_skill and s.status not in ('expired', 'unpaid')
+                 where s.user_id = p_user and s.skill = p_skill
+                   and s.status in ('active', 'trialing', 'past_due', 'on_trial', 'cancelled')   -- on_trial / cancelled = Lemon only
                    and coalesce(s.ends_at, s.renews_at, now() + interval '32 days') > now());
 $$;
 

@@ -11,16 +11,21 @@ export const db = {
   missingTable: new Set<string>(),
   missingColumns: new Map<string, string[]>(),
   failUpsert: new Map<string, string>(),
+  // table → row → error (or null): e.g. a foreign key error for a deleted user.
+  upsertCheck: new Map<string, (row: Row) => { message: string; code?: string } | null>(),
+  deletedUsers: [] as string[],
+  removedFiles: [] as string[],
   reset() {
     this.tables.clear(); this.rpcCalls = []; this.rpc.clear(); this.users.clear();
-    this.missingTable.clear(); this.missingColumns.clear(); this.failUpsert.clear();
+    this.missingTable.clear(); this.missingColumns.clear(); this.failUpsert.clear(); this.upsertCheck.clear();
+    this.deletedUsers = []; this.removedFiles = [];
   },
   t(name: string) { if (!this.tables.has(name)) this.tables.set(name, []); return this.tables.get(name)!; },
 };
 
 class Q {
   private filters: ((r: Row) => boolean)[] = [];
-  private op: "select" | "insert" | "upsert" | "update" = "select";
+  private op: "select" | "insert" | "upsert" | "update" | "delete" = "select";
   private payload: any = null;
   private opts: any = {};
   private wantRows = false;
@@ -38,6 +43,7 @@ class Q {
   insert(p: any) { this.op = "insert"; this.payload = p; return this; }
   upsert(p: any, o: any = {}) { this.op = "upsert"; this.payload = p; this.opts = o; return this; }
   update(p: any) { this.op = "update"; this.payload = p; return this; }
+  delete() { this.op = "delete"; return this; }
   private err(message: string) { return { data: null, error: { message } }; }
   private checkCols(row: Row) {
     const miss = db.missingColumns.get(this.table) ?? [];
@@ -65,6 +71,8 @@ class Q {
       for (const p of list) {
         const bad = this.checkCols(p);
         if (bad) return this.err(bad);
+        const chk = db.upsertCheck.get(this.table)?.(p);
+        if (chk) return { data: null, error: chk };
         const key = this.opts.onConflict ?? "id";
         const i = rows.findIndex((r) => r[key] === p[key]);
         if (i >= 0) {
@@ -74,6 +82,12 @@ class Q {
         } else { rows.push({ ...p }); out.push(p); }
       }
       return { data: this.wantRows ? out : null, error: null };
+    }
+    if (this.op === "delete") {
+      const keep = rows.filter((r) => !this.filters.every((f) => f(r)));
+      const gone = rows.length - keep.length;
+      rows.splice(0, rows.length, ...keep);
+      return { data: null, error: null, count: gone } as any;
     }
     // update
     const bad = this.checkCols(this.payload);
@@ -87,13 +101,20 @@ class Q {
   }
 }
 
-export function createClient(_url: string, _key: string) {
+export function createClient(_url: string, _key: string, opts: any = {}) {
+  const header = String(opts?.global?.headers?.Authorization ?? "").replace(/^Bearer\s+/i, "");
   return {
     auth: {
-      getUser: async (token: string) => {
-        const u = db.users.get(token);
+      getUser: async (token?: string) => {
+        const u = db.users.get(token ?? header);
         return { data: { user: u ?? null }, error: u ? null : { message: "bad token" } };
       },
+      admin: {
+        deleteUser: async (id: string) => { db.deletedUsers.push(id); return { data: {}, error: null }; },
+      },
+    },
+    storage: {
+      from: (_b: string) => ({ remove: async (names: string[]) => { db.removedFiles.push(...names); return { data: [], error: null }; } }),
     },
     from: (t: string) => new Q(t),
     rpc: async (name: string, args: any) => {

@@ -366,7 +366,8 @@ final class Account {
                 let status = row["status"] as? String ?? ""
                 let dateStr = (row["ends_at"] as? String) ?? (row["renews_at"] as? String) ?? ""
                 var until = iso.date(from: dateStr) ?? iso2.date(from: dateStr) ?? Date().addingTimeInterval(32 * 86400)
-                if ["expired", "unpaid"].contains(status) { until = .distantPast }
+                // Same as the server (billing_fix.sql M4): incomplete / incomplete_expired never count, whatever the dates say.
+                if ["expired", "unpaid", "incomplete", "incomplete_expired"].contains(status) { until = .distantPast }
                 if ["canceled", "incomplete_expired"].contains(status) && dateStr.isEmpty { until = .distantPast }
                 // Stripe and 小鱼干 can both open the same plan: keep the later end.
                 if let prev = self.d.object(forKey: "account.sub.\(skill)") as? Date, prev > until { until = prev }

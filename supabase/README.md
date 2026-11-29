@@ -109,7 +109,7 @@
    stripe-checkout 现在给每个 Checkout Session 加了必须勾选的 `consent_collection[terms_of_service]=required` 和 `custom_text[terms_of_service_acceptance]`（zh / en / de，按 App 传的 locale，其它用英文）；没填这个 URL 的话 Stripe 会拒绝创建付款页。
 
 函数做的事：
-- 校验输入（邮箱、合同 pro / max / x / agent / miao / all，特别解约要写理由，日期），蜜罐字段，按 IP 哈希限流（每小时每 IP 8 次、每邮箱 5 次）。
+- 校验输入（邮箱、合同 pro / max / x / agent / miao / all，特别解约要写理由，日期），蜜罐字段，按 IP 哈希限流（每 IP 每小时 8 次、每天 20 次；每个邮箱每天 3 次，billing_fix.sql 起）。邮件里用户填的理由 / 姓名 / 说明只转义、不变成链接（网址写成 hxxps[:]//…）。
 - 先存 `cancel_requests`（收到时间 = 生效的送达时间），再处理：
   - Kündigung：按邮箱找账号的订阅（`subscriptions`，provider = stripe）+ Stripe 里同邮箱的 customer 的订阅，匹配的设 `cancel_at_period_end = true`；小鱼干开通的（provider = fish）关掉 `auto_renew`。合同选「all」就全部。
   - 特别解约（außerordentlich）、希望日期晚于当前周期结束 → 也停续费，但 `status = manual`，要你手动处理（立即解约要不要退款 / 按日期设 `cancel_at`）。
@@ -169,7 +169,7 @@ select id, received_at, action, kind, email, contract, requested_date, status, m
 ### 本地测试（不连网，不用真 key）
 ```
 cd app/OrdCat/supabase
-deno test --import-map tests/import_map.json --allow-env --allow-read tests/      # 26 个：checkout / webhook / receipt / cancel-contract
+deno test --import-map tests/import_map.json --allow-env --allow-read tests/      # 58 个：checkout / webhook / receipt / cancel-contract / chat-proxy / delete-account（billing_fix_test.ts = 审计修复）
 python3 tests/site_check.py ../../../site /tmp/shots                               # 结算单 / 价格页 / 取消页，zh+en、深浅色
 ```
 `tests/fake_stripe.ts` 假的 Stripe + Resend，`tests/fake_supabase.ts` 假的数据库（通过 import_map 换掉 npm:@supabase/supabase-js）。
@@ -179,3 +179,46 @@ python3 tests/site_check.py ../../../site /tmp/shots                            
 ```
 select id, kind, item, lang, status, error, created_at from receipt_emails order by created_at desc limit 50;
 ```
+
+## 付款审计修复（billing_fix.sql，2026-11-27）
+
+审计报告里 3 个严重（S1–S3）+ 7 个中等（M1–M7）问题的修复。没改价格、额度、自定义鱼干上限（€10,000）。
+
+**运行顺序**：线上库已经跑过前面所有文件，只要在最后运行 **`billing_fix.sql`**（可以重复运行）。
+新装：`schema.sql` → `square.sql` → `signal.sql` → `account2.sql` → `membership.sql` → `fish.sql` → `raids.sql` → `cancel.sql` → `receipts.sql` → `plan_change.sql` → `unpaid_mail.sql` → `topup_off.sql` → `billing_fix.sql`（前面的文件里已经包含同样的改动，最后这个跑不跑结果一样）。
+
+部署（先跑 SQL 再部署；chat-proxy 依赖新函数 proxy_reserve）：
+```
+supabase functions deploy chat-proxy --project-ref edmfdczdadfaafwkhohj
+supabase functions deploy delete-account --project-ref edmfdczdadfaafwkhohj
+supabase functions deploy stripe-checkout --project-ref edmfdczdadfaafwkhohj
+supabase functions deploy stripe-webhook --no-verify-jwt --project-ref edmfdczdadfaafwkhohj
+supabase functions deploy cancel-contract --no-verify-jwt --project-ref edmfdczdadfaafwkhohj
+```
+不用新 secret（delete-account 用已有的 `STRIPE_SECRET_KEY`）。受限密钥 `rk_…` 要有：Subscriptions 写、Checkout Sessions 写、Customers 读、Charges / Disputes 读、Invoices 读（含 invoice_payments）。
+
+Stripe → Webhooks 事件（一共 16 个）：`checkout.session.completed`、`checkout.session.async_payment_succeeded`、`checkout.session.expired`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`invoice.paid`、`invoice.payment_failed`、`subscription_schedule.created`、`subscription_schedule.updated`、`subscription_schedule.released`、`subscription_schedule.canceled`、`subscription_schedule.completed`、`subscription_schedule.aborted`、**`charge.refunded`**、**`charge.dispute.created`**。
+
+改了什么：
+- S1 chat-proxy：先 `proxy_reserve`（锁钱包、马上扣额度并写 usage_ledger，限速 / 每日上限都按这一行算）再调模型，结束后 `proxy_settle` 多退少补；上游出错 `proxy_release` 全部退回；客户端中途断开，预扣的就是最终扣费。`max_tokens` 不是数字时用 1500。
+- S2 delete-account：先立即取消这个账号在 Stripe 的所有还会扣钱的订阅（不按比例退款，见 terms.html §7.3；有预约的降级先 release），Stripe 失败就不删号、返回 409。webhook 遇到已删账号（外键错误）用 user_id = null 保存，不再 500。
+- S3 退款 / 拒付：小鱼干充值 → `fish_reverse` 按退款（或拒付）金额比例收回充值鱼干（同一笔充值累计、每个退款步骤 / 拒付只算一次），不够的记 `fish_wallets.debt`；有欠款时充值鱼干冻结（`fish_take` 拒绝），新进来的充值鱼干先还欠款，欠款队长的副本付给别人只付奖励鱼干。订阅：拒付 → 立即取消（会员马上关）；订阅发票全额退款 → 立即取消。加油包退款只记日志。拒付赢了（钱退回来）要手动处理：`update fish_wallets set debt = …` 或 `fish_credit`。
+- M1 订阅事件一律先从 Stripe 取最新订阅再保存。M2 `credit_new_period(p_user, p_invoice)` 每张发票一次（表 credit_periods）。M3 past_due 期间不发下个月额度（上月剩余清零，不结转）。M4 状态白名单 active / trialing / past_due（+ 旧 Lemon on_trial / cancelled）。M5 见上面 cancel-contract。M6 开新的订阅 Checkout 前，把这个用户同类（方案 / 同一技能）还开着的 Checkout 过期掉（不发未付款提醒）。M7 credit_topup / credit_new_period / ord_wallet_sync / fish_reverse 出错 → 500，Stripe 重试（都幂等）。
+
+查欠款 / 收回记录：
+```
+select user_id, paid, reward, debt from fish_wallets where debt > 0;
+select * from fish_reversals order by at desc limit 50;
+```
+
+## 拒付停用 + 欠款可见（dispute_stop.sql，2026-11-29）
+
+**运行顺序**：线上库在 `billing_fix.sql` 之后运行 **`dispute_stop.sql`**（可以重复运行；再跑一次 billing_fix.sql 也不会覆盖它）。新装：`fish.sql` 里已经包含同样的内容。
+先跑 SQL，再 `supabase functions deploy stripe-webhook --no-verify-jwt --project-ref edmfdczdadfaafwkhohj`（新 webhook 调 `fish_dispute_stop`；SQL 还没跑时拒付会 500，Stripe 重试）。不用新 secret / 新事件。
+
+- `fish_status` 多返回 `debt`、`frozen`（debt > 0 = 充值鱼干冻结）；App 显示「欠 N 条小鱼干，充值后自动抵扣」。新充值先还欠款（`fish_credit`，流水 `debt_repay`）。
+- 拒付（`charge.dispute.created`，小鱼干充值）：`fish_reverse` 之后 `fish_dispute_stop(session, dispute id)` 立刻停掉这个用户用小鱼干开的会员 / 技能（provider = 'fish'）中，**这笔充值到账之后**有过充值鱼干扣款（`buy:…` / `renew:…`）的那些：status canceled、ends_at = now、不续费、renew_error「拒付：已停用」，然后 `ord_wallet_sync`。不退小鱼干，不封号。停了哪些写在 `fish_reversals.stopped`。充值鱼干不分批次，所以规则是「充值之后用过任何充值鱼干就停」；充值之前买的不停。加油包（credit_wallets.bonus）、喵副本 / 猫帮圈的钱不动。
+- Lang 主动退款（`charge.refunded`）：和以前一样，只收回鱼干 / 记欠款 / 冻结，不停东西。订阅付款被拒付：和以前一样立即取消。
+- `fish_autorenew_due`：有欠款时不续费（关掉自动续费，renew_error 写原因）。
+
+查拒付停用：`select id, user_id, reason, taken, debt, stopped from fish_reversals where cardinality(stopped) > 0 order by at desc;`

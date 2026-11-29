@@ -74,58 +74,77 @@ Deno.serve(async (req) => {
   if (authErr || !u?.user) return err(401, "sign_in", "请先登录 OrdCat 账号（设置 → 用户）");
   const uid = u.user.id;
 
-  const { data: admit, error: admitErr } = await admin.rpc("proxy_admit", { p_user: uid });
+  let body: any;
+  try { body = await req.json(); } catch { return err(400, "bad_json", "bad json"); }
+  const cfg = JSON.parse(Deno.env.get("HOSTED_MODELS") ?? "{}");
+  const asked = String(body.model ?? "ordcat");
+  const askedImages = Math.min(countImages(Array.isArray(body.messages) ? body.messages : []), 4);
+
+  // Admit and reserve the credits BEFORE calling the model (billing audit S1): proxy_reserve locks the wallet, takes
+  // the credits and writes the usage row now, so the per-minute limit, the daily cap and the charge hold even when
+  // the client drops the stream early. proxy_settle corrects the amount at the end; an aborted stream keeps the reservation.
+  const { data: admit, error: admitErr } = await admin.rpc("proxy_reserve", {
+    p_user: uid, p_base: 1 + (askedImages > 0 ? 1 : 0), p_mult: Number(cfg.premium?.[asked]?.mult ?? 1) || 1,
+  });
   if (admitErr) return err(500, "server", admitErr.message);
   if (!admit?.ok) {
     const msg = admit?.reason === "too_fast" ? "发得太快啦，歇一分钟再聊～"
       : "今天的额度用完了：可以在 设置 → 用户 → 会员 升级方案，或者填自己的模型 Key。";
     return err(429, admit?.reason ?? "quota", msg);
   }
+  const ledgerId = admit.ledger_id;
+  const reserved = Number(admit.reserved ?? 0);
+  // Nothing was answered (config / upstream error): give the reservation back, as before such a call cost nothing.
+  const release = async () => { try { await admin.rpc("proxy_release", { p_ledger: ledgerId }); } catch (_) { /* keep it */ } };
 
-  let body: any;
-  try { body = await req.json(); } catch { return err(400, "bad_json", "bad json"); }
-  const cfg = JSON.parse(Deno.env.get("HOSTED_MODELS") ?? "{}");
   const plan: string = admit.plan ?? "free";
   const tier: string = admit.tier;
   const region = (req.headers.get("x-ordcat-region") ?? "intl").toLowerCase() === "cn" ? "cn" : "intl";
   let up: Up | undefined;
   let mult = 1;
-  const asked = String(body.model ?? "ordcat");
   if (tier === "slow") up = cfg.slow;
   else if (plan === "max" && cfg.premium?.[asked]) { up = cfg.premium[asked]; mult = up!.mult ?? 1; }
   else up = cfg[region] ?? cfg.intl ?? cfg.cn;
-  if (!up) return err(503, "not_configured", "托管模型还没配置好");
+  if (!up) { await release(); return err(503, "not_configured", "托管模型还没配置好"); }
   const key = Deno.env.get(up.key) ?? "";
 
   const messages = trim(Array.isArray(body.messages) ? body.messages : [], (LIMITS[plan] ?? LIMITS.free).ctxChars);
   const images = Math.min(countImages(messages), 4);
   const stream = body.stream !== false;
+  const askedMax = Number(body.max_tokens);
   const out: Record<string, unknown> = {
     ...(up.extra ?? {}),
     model: up.model,
     messages,
     stream,
-    max_tokens: Math.min(Number(body.max_tokens ?? 1500), 1500),
+    max_tokens: Math.max(1, Math.min(Number.isFinite(askedMax) ? askedMax : 1500, 1500)),
   };
   if (body.temperature !== undefined) out.temperature = body.temperature;
   if (stream) out.stream_options = { include_usage: true };
 
-  const r = await fetch(up.base.replace(/\/$/, "") + "/chat/completions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify(out),
-  });
+  let r: Response;
+  try {
+    r = await fetch(up.base.replace(/\/$/, "") + "/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body: JSON.stringify(out),
+    });
+  } catch (e) {
+    await release();
+    return err(502, "upstream", `模型服务暂时不可用（${(e as Error).message}）`);
+  }
   if (!r.ok || !r.body) {
     const t = await r.text();
+    await release();
     return err(r.status || 502, "upstream", `模型服务暂时不可用（${r.status}）${t.slice(0, 200)}`);
   }
 
   // Credits: 1 per message, +1 with a picture, +1 for a long context, × model multiplier.
-  const charge = async (pt: number, ct: number) => {
-    const credits = tier === "slow" ? 0 : (1 + (images > 0 ? 1 : 0) + (pt > 8000 ? 1 : 0)) * mult;
+  const creditsFor = (pt: number) => tier === "slow" ? 0 : (1 + (images > 0 ? 1 : 0) + (pt > 8000 ? 1 : 0)) * mult;
+  const charge = async (pt: number, ct: number, credits = creditsFor(pt)) => {
     const cost = (pt * (up!.in ?? 0) + ct * (up!.out ?? 0)) / 1e6;
-    await admin.rpc("consume_credits", {
-      p_user: uid, p_tier: tier, p_credits: credits, p_model: up!.model,
+    await admin.rpc("proxy_settle", {
+      p_ledger: ledgerId, p_credits: credits, p_model: up!.model,
       p_prompt: pt, p_completion: ct, p_cost: cost,
     });
   };
@@ -163,6 +182,13 @@ Deno.serve(async (req) => {
       if (pt === 0) pt = Math.ceil(JSON.stringify(messages).length / 3);
       if (ct === 0) ct = Math.ceil(chars / 2);
       await charge(pt, ct);
+    },
+    // Client went away before the end: best effort only (the reservation is already charged and stays charged if
+    // this never runs). Records the tokens seen so far; never charges less than the reservation.
+    async cancel() {
+      if (pt === 0) pt = Math.ceil(JSON.stringify(messages).length / 3);
+      if (ct === 0) ct = Math.ceil(chars / 2);
+      try { await charge(pt, ct, Math.max(creditsFor(pt), reserved)); } catch (_) { /* reservation stands */ }
     },
   });
   return new Response(r.body.pipeThrough(tap), {

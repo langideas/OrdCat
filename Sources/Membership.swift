@@ -52,7 +52,7 @@ struct PlanState: Equatable {
         for r in Account.shared.subRows {
             guard let skill = r["skill"] as? String, skill == "pro" || skill == "max" else { continue }
             let status = r["status"] as? String ?? ""
-            if ["canceled", "cancelled", "expired", "incomplete_expired"].contains(status) { continue }
+            if ["canceled", "cancelled", "expired", "incomplete", "incomplete_expired"].contains(status) { continue }   // server M4 whitelist
             let ends = Fish.parseDate(r["ends_at"]), renews = Fish.parseDate(r["renews_at"])
             if let e = ends ?? renews, e < Date() { continue }
             var s = PlanState()
@@ -725,6 +725,7 @@ final class MembershipSection: NSObject {
     private func refreshAddons() {
         guard acc.signedIn else { fishLine.stringValue = L10n.t("登录后就有小鱼干：新账号送 100 条。"); return }
         var s = Fish.line
+        if Fish.debt > 0 { s += "\n" + Fish.debtLine }
         let subs = Fish.subsLine
         if !subs.isEmpty { s += "\n" + subs }
         fishLine.stringValue = s

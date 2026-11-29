@@ -235,6 +235,7 @@ end $$;
 
 -- Pay p_amount out of the raid's pool, keeping the pool's paid : reward ratio (cumulative rounding, so a full
 -- payout lands exactly on pool_paid). Caller holds the raid row lock.
+-- While the captain owes a refund / chargeback debt (billing_fix.sql, S3), payouts to other members are reward fish only.
 create or replace function public.raid_pay(p_raid uuid, p_uid uuid, p_amount int, p_reason text, p_ref text default null)
 returns void language plpgsql security definer set search_path = public as $$
 declare r raids; target int; pp int;
@@ -244,6 +245,7 @@ begin
   if r.spent + p_amount > r.pool then raise exception '副本奖池不够了'; end if;
   target := floor((r.spent + p_amount)::numeric * r.pool_paid / r.pool)::int;
   pp := least(greatest(target - r.spent_paid, 0), p_amount, r.pool_paid - r.spent_paid);
+  if p_uid <> r.captain_id and coalesce((select debt from fish_wallets where user_id = r.captain_id), 0) > 0 then pp := 0; end if;
   update raids set spent = spent + p_amount, spent_paid = spent_paid + pp where id = p_raid;
   perform fish_credit(p_uid, 'paid', pp, p_reason, p_raid, p_ref);
   perform fish_credit(p_uid, 'reward', p_amount - pp, p_reason, p_raid, p_ref);

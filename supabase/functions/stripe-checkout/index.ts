@@ -25,6 +25,8 @@
 //   扣款失败（past_due）时先去 Portal 换卡（reason pay_first）。技能已经有时返回普通 Portal（reason current）。
 //   Portal（{"portal":true}）只管换卡 / 取消 / 发票：{"url","portal":true,"reason":"manage"|"payment"|"cancel"}。
 // 年付方案在 Stripe 页面「付款」按钮下显示原价 / 年付优惠 / 实付（custom_text[submit]，不用优惠券）。
+// 新的订阅 Checkout 之前，先把同一用户同类（方案：Pro / Max；技能：同一技能）还开着的订阅 Checkout 过期掉（billing audit M6），
+// 旧标签页付不了款，不会出现第二份订阅；被过期的单不发「未付款提醒」。
 // 返回 {"url":"https://checkout.stripe.com/…","id":"cs_…"}，App 用浏览器打开；付完跳到 ordcat.de/thanks.html?session_id=cs_…（结算单，
 // 由 checkout-receipt 读取），返回 / 取消跳到 thanks.html?session_id=cs_…&cancelled=1（订单未完成，没有扣款）。App 用 id 打开同一张结算单。
 //
@@ -187,6 +189,30 @@ function scheduledMail(o: { to: string | null; user_id: string; from: string; fr
     }],
   }, o.site);
   return { to: o.to, lang: "en", ...m, item: o.to_item, user_id: o.user_id };
+}
+
+/** Billing audit M6: before a new subscription checkout, expire this customer's other open subscription checkouts for the
+ *  same thing (a plan: any Pro / Max; a skill: that skill), so paying an older tab can't create a 2nd subscription.
+ *  The expired session gets no "order isn't complete" reminder (its unpaid:cs_… mail key is taken first). */
+async function expireOpenSubCheckouts(admin: any, customer: string, item: string) {
+  const isPlan = item === "pro" || item === "max";
+  const l = await stripe(`checkout/sessions?customer=${encodeURIComponent(customer)}&status=open&limit=100`, undefined, "GET");
+  for (const x of l.data ?? []) {
+    const it = String(x.metadata?.item ?? "");
+    if (x.mode !== "subscription" || x.status !== "open") continue;
+    if (isPlan ? !(it === "pro" || it === "max") : it !== item) continue;
+    try {
+      await admin.from("receipt_emails").upsert(
+        { id: `unpaid:${x.id}`, kind: "unpaid", item: it || null, status: "skipped", error: "replaced by a newer checkout" },
+        { onConflict: "id", ignoreDuplicates: true });
+    } catch (_) { /* reminder may still go out; never blocks the purchase */ }
+    try {
+      await stripe(`checkout/sessions/${encodeURIComponent(x.id)}/expire`, {});
+    } catch (e) {
+      // A parallel request (double click, two windows) already expired it, or it was just paid: nothing left to do.
+      if (!/expired|complete|status/i.test(String((e as Error)?.message ?? e))) throw e;
+    }
+  }
 }
 
 Deno.serve(async (req) => {
@@ -462,6 +488,7 @@ Deno.serve(async (req) => {
       const c = await stripe("customers", { email, "metadata[user_id]": uid });
       customer = c.id as string;
     }
+    if (item !== "topup") await expireOpenSubCheckouts(admin, customer!, item);
     const p: Record<string, string> = {
       customer: customer!,
       client_reference_id: uid,

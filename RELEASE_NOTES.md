@@ -15,6 +15,10 @@
 - 充值小鱼干可以选「自定义金额」：€5 – €10,000 任意整数，马上显示能得到多少条（1 € = 100 条，满 €10 多送 5%，满 €30 多送 10%，满 €100 多送 15%）
 - 加油包暂停销售；已经买的加油包余额照常能用
 - 结账没付完、付款页过期时，会收到一封提醒邮件（只发一次），点「Complete payment」可以接着付；之后已经买了就不会发
+- 付款更安全（服务器）：托管模型先扣额度再回答，中途断开也照常计费；注销账号前会先立即取消 Stripe 订阅，取消不了就不注销；退款或拒付的小鱼干充值会按比例收回（不够的部分记为欠款，还清前充值鱼干暂停使用），被拒付或全额退款的订阅会立即停止
+- 扣款失败期间会员照常，但下个月的托管消息等付款成功后再发；同一张发票只发一次额度；未付款完成的订阅不再算会员
+- 同时只能有一个未付款的会员结账页：打开新的结账页时，之前没付的会自动失效，不会变成两份订阅
+- kuendigen / 撤回表单：确认邮件里填写的内容不会变成链接；同一个邮箱每天最多 3 次
 
 **English**
 
@@ -32,6 +36,10 @@
 - Top up Dried Fish with a custom amount: any whole amount from €5 to €10,000, with a live preview of what you get (€1 = 100 Dried Fish, +5% from €10, +10% from €30, +15% from €100)
 - Top-ups are paused for now; any top-up balance you already have keeps working
 - If a checkout expires before you pay, you get one reminder email with a Complete payment button; no reminder if you've bought it since
+- Safer payments (server): hosted messages are charged before the answer, also if the connection drops; deleting your account first cancels your Stripe subscription right away (and isn't done if that fails); refunded or charged-back Dried Fish top-ups are taken back proportionally (anything already spent becomes a debt, and paid Dried Fish are frozen until it's repaid), and a charged-back or fully refunded subscription stops immediately
+- While a renewal payment is failing your plan stays on, but next month's hosted messages arrive once the payment goes through; one refill per invoice; subscriptions whose first payment isn't complete no longer count as membership
+- Only one unpaid membership checkout at a time: opening a new one closes the older unpaid one, so you can't end up with two subscriptions
+- Cancellation / withdrawal form: what you type never becomes a link in the confirmation email; at most 3 requests per email address per day
 
 # OrdCat v0.2.63
 

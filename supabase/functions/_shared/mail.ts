@@ -35,6 +35,13 @@ export const linkify = (s: string, color: string = C.amber) =>
     .replace(/https:\/\/[^\s<]+[^\s<.,;:)”"]/g, (u) => `<a href="${u}" style="color:${color};text-decoration:underline;word-break:break-word;overflow-wrap:anywhere">${u}</a>`)
     .replace(/(^|[\s(])(support@ordcat\.de)/g, `$1<a href="mailto:$2" style="color:${color};text-decoration:underline">$2</a>`);
 
+/** Text someone typed into a public form (cancel-contract): make links unclickable, also for mail clients that
+ *  auto-link plain text. "https://evil.example/x" → "hxxps[:]//evil[.]example/x". */
+export const defang = (s: string) =>
+  String(s ?? "")
+    .replace(/\b([a-z][a-z0-9+.-]*):\/\//gi, (_m, p: string) => p.toLowerCase().replace(/^http/, "hxxp") + "[:]//")
+    .replace(/\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b/gi, (d) => d.replace(/\./g, "[.]"));
+
 // ---------- formatting (English, German time zone) ----------
 export const money = (cents: number, cur: string) =>
   new Intl.NumberFormat("en-GB", { style: "currency", currency: (cur || "eur").toUpperCase() }).format(cents / 100);
@@ -50,7 +57,7 @@ export const dayEn = (t: number) =>
     .format(new Date(t * 1000));
 
 // ---------- spec ----------
-export type Row = { k: string; v: string; sub?: string; mono?: boolean };
+export type Row = { k: string; v: string; sub?: string; mono?: boolean; plain?: boolean };   // plain = user input: escaped, never linkified
 export type Button = { label: string; href: string; primary?: boolean };
 export type Section = { title?: string; paras: string[]; links?: { label: string; href: string }[] };
 export type MailSpec = {
@@ -86,6 +93,8 @@ function rowsHtml(rows: Row[]) {
   return rows.map((r, i) => {
     const v = r.mono
       ? `<span style="font:12px/1.5 ${MONO};color:${C.fg};word-break:break-all">${escH(r.v)}</span>`
+      : r.plain
+      ? `<span style="color:${C.fg};white-space:pre-wrap">${escH(r.v)}</span>`
       : `<span style="color:${C.fg}">${linkify(r.v, C.fg)}</span>`;
     const sub = r.sub ? `<br><span style="font-size:12.5px;color:${C.mute}">${escH(r.sub)}</span>` : "";
     const bt = i === 0 ? `border-top:1px solid ${C.line};` : "";

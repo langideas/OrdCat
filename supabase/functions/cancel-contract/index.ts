@@ -19,9 +19,12 @@
 // Secrets: RESEND_API_KEY=re_… (optional; ohne wird gespeichert und bestätigt, aber keine Mail geschickt)
 //          STRIPE_SECRET_KEY, STRIPE_PRICES (schon gesetzt für stripe-checkout / stripe-webhook)
 //          CANCEL_MAIL_FROM (optional, Standard "OrdCat <noreply@ordcat.de>"), CANCEL_MAIL_BCC (optional, Kopie an Lang)
+//          TURNSTILE_SECRET (Cloudflare Turnstile, Site-Key 0x4AAAAAAGVfW4wLjDmmWUlK auf beiden Seiten). Gesetzt → jedes POST braucht
+//            "turnstile_token", geprüft per siteverify VOR jedem DB-Schreiben / jeder Mail; fehlt/ungültig → 400 error "turnstile".
+//            Nicht gesetzt → keine Prüfung (einmal geloggt). TURNSTILE_HOSTNAMES optional (Standard "ordcat.de,www.ordcat.de").
 // SQL: cancel.sql (nach fish.sql / raids.sql).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { dayEn, type MailSpec, render, type Row, SELLER_NAME, SUPPORT } from "../_shared/mail.ts";
+import { dayEn, defang, type MailSpec, render, type Row, SELLER_NAME, SUPPORT } from "../_shared/mail.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -97,6 +100,48 @@ async function stripe(method: "GET" | "POST", path: string, params?: Record<stri
   return j;
 }
 
+// ---------- Cloudflare Turnstile ----------
+const TS_MSG: Record<"missing" | "invalid" | "unavailable", Record<Lang, string>> = {
+  missing: { zh: "请先完成人机验证。", en: "Please complete the verification.", de: "Bitte zuerst die Verifizierung abschließen." },
+  invalid: {
+    zh: "人机验证没有通过或已过期，请重新验证后再提交。",
+    en: "The verification failed or expired. Please verify again and resubmit.",
+    de: "Die Verifizierung ist fehlgeschlagen oder abgelaufen. Bitte erneut verifizieren und absenden.",
+  },
+  unavailable: {
+    zh: "人机验证暂时不可用，请稍后再试。",
+    en: "Verification is temporarily unavailable. Please try again.",
+    de: "Die Verifizierung ist gerade nicht erreichbar. Bitte versuchen Sie es erneut.",
+  },
+};
+let tsSkipLogged = false;
+/** null = ok (or no secret configured); otherwise the reason to reject. Fails closed on network errors. */
+async function turnstile(token: string, ip: string): Promise<null | "missing" | "invalid" | "unavailable"> {
+  const secret = Deno.env.get("TURNSTILE_SECRET");
+  if (!secret) {
+    if (!tsSkipLogged) { tsSkipLogged = true; console.warn("cancel-contract: TURNSTILE_SECRET not set, Turnstile check skipped"); }
+    return null;
+  }
+  if (!token) return "missing";
+  try {
+    const form = new URLSearchParams({ secret, response: token });
+    if (ip) form.set("remoteip", ip);
+    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST", body: form, signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) return "unavailable";
+    const j = await r.json();
+    if (!j?.success) return "invalid";
+    const hosts = (Deno.env.get("TURNSTILE_HOSTNAMES") ?? "ordcat.de,www.ordcat.de").split(",").map((h) => h.trim().toLowerCase())
+      .filter(Boolean);
+    if (j.hostname && hosts.length && !hosts.includes(String(j.hostname).toLowerCase())) return "invalid";
+    return null;
+  } catch (e) {
+    console.warn("cancel-contract: Turnstile siteverify failed", (e as Error).message);
+    return "unavailable";
+  }
+}
+
 type Hit = { id: string; item: string; provider: string; ends_at: string | null; action: string };
 
 Deno.serve(async (req) => {
@@ -131,16 +176,23 @@ Deno.serve(async (req) => {
   }
   if (errs.length) return json({ ok: false, error: "invalid", fields: errs }, 400);
 
-  // ---------- rate limit ----------
   const ip = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? req.headers.get("x-real-ip") ?? "")
     .split(",")[0].trim();
+
+  // ---------- Cloudflare Turnstile (before any DB write or mail) ----------
+  const ts = await turnstile(clip(b.turnstile_token, 4096), ip);
+  if (ts) return json({ ok: false, error: "turnstile", reason: ts, message: TS_MSG[ts][lang] }, 400);
+
+  // ---------- rate limit ----------
   const ipHash = await sha256("ordcat-cancel:" + ip);
   if (memLimited(ipHash, 8, 3600e3)) return json({ ok: false, error: "rate_limited" }, 429);
 
   const url = Deno.env.get("SUPABASE_URL")!;
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const { data: recent } = await admin.rpc("cancel_recent", { p_ip_hash: ipHash, p_email: email });
-  if (recent && (Number(recent.ip) >= 8 || Number(recent.email) >= 5)) return json({ ok: false, error: "rate_limited" }, 429);
+  // Per IP: 8 an hour, 20 a day. Per email: 3 a day (billing audit M5; the form mails that address, so it must not be a mail cannon).
+  if (recent && (Number(recent.ip) >= 8 || Number(recent.ip_day ?? 0) >= 20 ||
+      Number(recent.email_day ?? recent.email) >= 3)) return json({ ok: false, error: "rate_limited" }, 429);
 
   // ---------- store first (the declaration counts from here) ----------
   const { data: row, error: insErr } = await admin.from("cancel_requests").insert({
@@ -280,11 +332,12 @@ function mail(m: MailIn) {
   const site = Deno.env.get("SITE_URL") ?? "https://ordcat.de";
   const nm = (c: string) => NAMES[c]?.en ?? c;
   const rows: Row[] = [{ k: "Type", v: W ? "Withdrawal" : m.kind === "extraordinary" ? "Extraordinary termination" : "Ordinary cancellation" }];
-  if (m.reason) rows.push({ k: "Reason", v: m.reason });
-  if (m.name) rows.push({ k: "Name", v: m.name });
-  rows.push({ k: "Email", v: m.email });
+  // Everything typed into the public form is escaped and never turned into a link (billing audit M5: no phishing relay).
+  if (m.reason) rows.push({ k: "Reason", v: defang(m.reason), plain: true });
+  if (m.name) rows.push({ k: "Name", v: defang(m.name), plain: true });
+  rows.push({ k: "Email", v: m.email, plain: true });
   rows.push({ k: "Contract", v: nm(m.contract) });
-  if (m.note) rows.push({ k: "Contract details", v: m.note });
+  if (m.note) rows.push({ k: "Contract details", v: defang(m.note), plain: true });
   if (!W) rows.push({ k: "Requested date", v: m.date ? dayEn(Date.parse(m.date + "T12:00:00Z") / 1000) : "Earliest possible date" });
   rows.push({ k: "Received", v: `${fmt(m.received, "Europe/Berlin", "en")} (Europe/Berlin)`, sub: fmt(m.received, "UTC", "en") });
   rows.push({ k: "Reference", v: m.id, mono: true });

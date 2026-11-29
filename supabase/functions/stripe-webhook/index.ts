@@ -4,7 +4,13 @@
 //   URL = https://<project>.supabase.co/functions/v1/stripe-webhook
 //   事件：checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.expired（未付款提醒）, customer.subscription.created, customer.subscription.updated,
 //         customer.subscription.deleted, invoice.paid, invoice.payment_failed,
-//         subscription_schedule.created / updated / released / canceled / completed / aborted（App 里预约的降级，v0.2.64）
+//         subscription_schedule.created / updated / released / canceled / completed / aborted（App 里预约的降级，v0.2.64）,
+//         charge.refunded, charge.dispute.created（退款 / 拒付，billing audit S3）—— 一共 16 个
+// 退款 / 拒付（S3）：小鱼干充值 → fish_reverse 按退款比例收回充值鱼干（不够记欠款、冻结充值鱼干）；
+//   拒付（不是退款）另外 fish_dispute_stop：立刻停掉这笔充值之后用充值鱼干买 / 续的小鱼干会员和技能（dispute_stop.sql）；
+//   订阅：拒付 → 立即取消订阅（会员马上关）；订阅发票全额退款 → 立即取消订阅。加油包退款只记日志（Lang 手动处理）。
+// 订阅事件一律先从 Stripe 取最新的订阅再保存（Stripe 不保证事件顺序，M1）；RPC 出错一律回 500 让 Stripe 重试（M7）。
+// 账号已注销（外键失败）时订阅行以 user_id = null 保存，不再 500 循环（S2）。
 // 部署：supabase functions deploy stripe-webhook --no-verify-jwt
 // Secrets：STRIPE_WEBHOOK_SECRET=whsec_…（同上 STRIPE_SECRET_KEY、STRIPE_PRICES）
 //
@@ -75,6 +81,35 @@ async function stripeGetOk(path: string): Promise<any> {
   }
   return j;
 }
+
+async function stripeDelete(path: string, params: Record<string, string> = {}): Promise<any> {
+  const qs = Object.keys(params).length ? "?" + new URLSearchParams(params) : "";
+  const r = await fetch("https://api.stripe.com/v1/" + path + qs, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${Deno.env.get("STRIPE_SECRET_KEY")}` },
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const e = new Error(j?.error?.message ?? `Stripe ${r.status}`) as Error & { status?: number; code?: string };
+    e.status = r.status;
+    e.code = j?.error?.code;
+    throw e;
+  }
+  return j;
+}
+
+/** The current subscription from Stripe (events can arrive out of order or late). The event copy only when Stripe says 404. */
+async function latestSub(obj: any): Promise<any> {
+  if (!obj?.id) return obj;
+  try {
+    return await stripeGetOk(`subscriptions/${encodeURIComponent(obj.id)}`);
+  } catch (e) {
+    if ((e as { status?: number }).status === 404) return obj;
+    throw e;
+  }
+}
+
+const isFkError = (e: any) => e && (e.code === "23503" || /foreign key/i.test(String(e.message ?? "")));
 
 const idOf = (v: any): string | null => (typeof v === "string" ? v : v?.id ?? null);
 
@@ -707,6 +742,84 @@ async function unpaidMail(admin: any, s: any): Promise<Mail> {
   return { to: email, ...m, ...base };
 }
 
+// ---------- refunds / chargebacks (billing audit S3) ----------
+/** charge.refunded (object = charge) / charge.dispute.created (object = dispute).
+ *  Fish top-up → fish_reverse (share of the fish = refunded or disputed amount / charge amount; cumulative per top-up,
+ *  idempotent per key). Subscription → a dispute, or a full refund, cancels it now (no proration) and the row goes to canceled. */
+async function reverseCharge(admin: any, type: string, obj: any, saveSub: (sub: any) => Promise<string | null>) {
+  const dispute = type === "charge.dispute.created";
+  const charge = dispute ? (typeof obj.charge === "object" && obj.charge ? obj.charge : await stripeGetOk(`charges/${idOf(obj.charge)}`)) : obj;
+  if (!charge?.id) throw new Error("charge missing");
+  const total = Number(charge.amount ?? 0);
+  const amount = dispute ? Number(obj.amount ?? total) : Number(charge.amount_refunded ?? 0);
+  if (!(amount > 0)) return;
+  const key = dispute ? String(obj.id) : `refund:${charge.id}:${amount}`;   // cumulative refunded amount → one key per refund step
+  const why = dispute ? "dispute" : "refund";
+  const pi = idOf(charge.payment_intent);
+
+  let session: any = null;
+  if (pi) {
+    const l = await stripeGetOk(`checkout/sessions?payment_intent=${encodeURIComponent(pi)}&limit=1`);
+    session = l.data?.[0] ?? null;
+  }
+  if (session?.mode === "payment" && session.metadata?.item === "fish") {
+    const { data, error } = await admin.rpc("fish_reverse", {
+      p_session: session.id, p_key: key, p_refunded_cents: amount, p_total_cents: total, p_reason: why,
+    });
+    if (error) throw new Error("fish_reverse: " + error.message);
+    // The dispute / refund can arrive before checkout.session.completed has credited the fish (same second with
+    // instant-dispute cards). Answer non-2xx so Stripe re-sends it later instead of dropping the reversal.
+    if (data && data.ok === false && data.reason === "no_topup") throw new Error("fish_reverse: top-up not credited yet, retry " + session.id);
+    console.log("stripe-webhook:", why, "fish", session.id, JSON.stringify(data));
+    if (dispute) {
+      // Chargeback (not a refund Lang made): stop now the fish-bought plans / skills that used paid fish since this
+      // top-up (dispute_stop.sql); no fish back. Idempotent, so a Stripe retry after an error here is safe.
+      const { data: st, error: e2 } = await admin.rpc("fish_dispute_stop", { p_session: session.id, p_key: key });
+      if (e2) throw new Error("fish_dispute_stop: " + e2.message);
+      console.log("stripe-webhook: dispute → fish items stopped", session.id, JSON.stringify(st));
+    }
+    return;
+  }
+  if (session?.mode === "payment") {
+    console.warn("stripe-webhook:", why, "on a one-time payment that isn't Dried Fish — handle by hand", session.id, session.metadata?.item);
+    return;
+  }
+
+  // Subscription: from the checkout session (first invoice) or the invoice behind the charge (renewals).
+  let subId: string | null = session?.mode === "subscription" ? idOf(session.subscription) : null;
+  if (!subId) {
+    let invId = idOf(charge.invoice);
+    if (!invId && pi) {
+      try {
+        const ps = await stripeGetOk(`invoice_payments?payment[type]=payment_intent&payment[payment_intent]=${encodeURIComponent(pi)}&limit=1`);
+        invId = idOf(ps.data?.[0]?.invoice);
+      } catch (_) { /* older API version: charge.invoice above */ }
+    }
+    if (invId) {
+      const inv = await stripeGetOk(`invoices/${encodeURIComponent(invId)}`);
+      subId = idOf(inv.subscription) ?? idOf(inv.parent?.subscription_details?.subscription);
+    }
+  }
+  if (!subId) {
+    console.warn("stripe-webhook:", why, "charge without fish session or subscription", charge.id);
+    return;
+  }
+  const fullRefund = !dispute && (charge.refunded === true || amount >= total);
+  if (!dispute && !fullRefund) {
+    console.log("stripe-webhook: partial refund on a subscription, access unchanged", subId, amount, "/", total);
+    return;
+  }
+  let sub: any;
+  try {
+    sub = await stripeDelete(`subscriptions/${encodeURIComponent(subId)}`, { prorate: "false", invoice_now: "false" });
+  } catch (e) {
+    if (!/cancel/i.test((e as Error).message)) throw e;     // already canceled → save the state Stripe has
+    sub = await stripeGetOk(`subscriptions/${encodeURIComponent(subId)}`);
+  }
+  console.log("stripe-webhook:", why, "→ subscription cancelled now", subId, charge.id);
+  await saveSub(sub);
+}
+
 Deno.serve(async (req) => {
   const raw = await req.text();
   if (!(await verify(raw, req.headers.get("Stripe-Signature") ?? "", Deno.env.get("STRIPE_WEBHOOK_SECRET")!))) {
@@ -767,12 +880,26 @@ Deno.serve(async (req) => {
     };
     // plan_change.sql columns: a downgrade / switch to monthly booked for the end of the period (Subscription Schedule).
     const pend = await pendingOf(sub);
-    let { error } = await admin.from("subscriptions").upsert({ ...base, ...extra, ...pend });
-    if (error && /column|schema cache/i.test(error.message)) ({ error } = await admin.from("subscriptions").upsert({ ...base, ...extra }));
-    if (error && /column|schema cache/i.test(error.message)) ({ error } = await admin.from("subscriptions").upsert(base));
+    const write = async (b: Record<string, unknown>) => {
+      let { error } = await admin.from("subscriptions").upsert({ ...b, ...extra, ...pend });
+      if (error && /column|schema cache/i.test(error.message)) ({ error } = await admin.from("subscriptions").upsert({ ...b, ...extra }));
+      if (error && /column|schema cache/i.test(error.message)) ({ error } = await admin.from("subscriptions").upsert(b));
+      return error;
+    };
+    let error = await write(base);
+    let uid: string | null = userId;
+    if (error && userId && isFkError(error)) {
+      // The account was deleted (delete-account): keep the Stripe row without a user instead of failing every retry.
+      console.warn("stripe-webhook: user gone, saving subscription without user", sub.id, userId);
+      uid = null;
+      error = await write({ ...base, user_id: null });
+    }
     if (error) throw new Error(error.message);
-    if (userId && (item === "pro" || item === "max")) await admin.rpc("ord_wallet_sync", { p_user: userId });
-    return userId;
+    if (uid && (item === "pro" || item === "max")) {
+      const { error: e2 } = await admin.rpc("ord_wallet_sync", { p_user: uid });
+      if (e2) throw new Error("ord_wallet_sync: " + e2.message);
+    }
+    return uid;
   };
 
   let failedSub: any = null;
@@ -793,7 +920,8 @@ Deno.serve(async (req) => {
         } else if (ev.type === "checkout.session.async_payment_succeeded") {
           // only fish top-ups are handled here
         } else if (obj.mode === "payment" && obj.metadata?.item === "topup" && obj.payment_status === "paid" && userId) {
-          await admin.rpc("credit_topup", { p_session: obj.id, p_user: userId, p_credits: Number(obj.metadata?.credits ?? 1500) });
+          const { error } = await admin.rpc("credit_topup", { p_session: obj.id, p_user: userId, p_credits: Number(obj.metadata?.credits ?? 1500) });
+          if (error) throw new Error("credit_topup: " + error.message);   // Stripe retries; same session id never adds twice
         } else if (obj.mode === "subscription" && obj.subscription) {
           await saveSub(await stripeGet(`subscriptions/${idOf(obj.subscription)}`));
         }
@@ -802,7 +930,7 @@ Deno.serve(async (req) => {
       case "customer.subscription.created":
       case "customer.subscription.updated":
       case "customer.subscription.deleted":
-        await saveSub(obj);
+        await saveSub(await latestSub(obj));
         break;
       case "subscription_schedule.created":
       case "subscription_schedule.updated":
@@ -820,10 +948,18 @@ Deno.serve(async (req) => {
         const subId = idOf(obj.subscription) ?? idOf(obj.parent?.subscription_details?.subscription);
         if (subId && obj.billing_reason === "subscription_cycle") {
           const uid = await saveSub(await stripeGet(`subscriptions/${subId}`));
-          if (uid) await admin.rpc("credit_new_period", { p_user: uid });
+          if (uid) {
+            // Once per invoice (credit_periods): a re-sent invoice.paid doesn't refill the month again.
+            const { error } = await admin.rpc("credit_new_period", { p_user: uid, p_invoice: obj.id });
+            if (error) throw new Error("credit_new_period: " + error.message);
+          }
         }
         break;
       }
+      case "charge.refunded":
+      case "charge.dispute.created":
+        await reverseCharge(admin, ev.type, obj, saveSub);
+        break;
       case "invoice.payment_failed": {
         // Renewal charge failed: the subscription goes past_due (Stripe retries); the app shows "update payment method".
         const subId = idOf(obj.subscription) ?? idOf(obj.parent?.subscription_details?.subscription);

@@ -22,6 +22,8 @@ enum Fish {
     private(set) static var total: Int?
     private(set) static var paid: Int?
     private(set) static var reward: Int?
+    /// Refund / chargeback debt (fish_status.debt). While > 0 paid fish are frozen; the next top-up pays it first.
+    private(set) static var debt = 0
     private(set) static var plan = "free"
     private(set) static var prices: [String: Int] = [:]
     /// Plans / skills opened with fish: item, interval, ends_at, auto_renew.
@@ -100,6 +102,7 @@ enum Fish {
                 Fish.total = CatStats.int(s["total"])
                 Fish.paid = CatStats.int(s["paid"])
                 Fish.reward = CatStats.int(s["reward"])
+                Fish.debt = CatStats.int(s["debt"])
                 Fish.plan = s["plan"] as? String ?? "free"
                 var pr: [String: Int] = [:]
                 for (k, v) in (s["prices"] as? [String: Any]) ?? [:] { pr[k] = CatStats.int(v) }
@@ -114,7 +117,13 @@ enum Fish {
     /// "🐟 1160 条小鱼干（充值 1050 · 奖励 110）"
     static var line: String {
         guard let t = total else { return L10n.t("🐟 小鱼干：—") }
+        if debt > 0 { return L10n.t("🐟 小鱼干：\(t)（充值 \(paid ?? 0) 已冻结 · 奖励 \(reward ?? 0)）") }
         return L10n.t("🐟 小鱼干：\(t)（充值 \(paid ?? 0) · 奖励 \(reward ?? 0)）")
+    }
+
+    /// "⚠️ 欠 500 条小鱼干，充值后自动抵扣" while a refund / chargeback left a debt, else "".
+    static var debtLine: String {
+        debt > 0 ? L10n.t("⚠️ 欠 \(debt) 条小鱼干，充值后自动抵扣（充值鱼干暂时冻结）") : ""
     }
 
     static func parseDate(_ s: Any?) -> Date? {
@@ -227,6 +236,16 @@ enum Fish {
             let fromReward = min(r, cost * 30 / 100)
             let needPaid = cost - fromReward
             let name = Fish.itemName(item)
+            if Fish.debt > 0 && needPaid > 0 {
+                let a = NSAlert()
+                a.messageText = "充值鱼干已冻结"
+                a.informativeText = "欠 \(Fish.debt) 条小鱼干，充值后自动抵扣。还清之前不能用充值鱼干买东西。"
+                a.addButton(withTitle: "去充值")
+                a.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
+                NSApp.activate(ignoringOtherApps: true)
+                if a.runModal() == .alertFirstButtonReturn { Fish.topUp(status: status) }
+                return
+            }
             if p < needPaid {
                 let a = NSAlert()
                 a.messageText = "充值鱼干不够"
@@ -293,8 +312,10 @@ enum Fish {
             if parts.first == "credits" { return "买加油包" }
             return year ? "用小鱼干开通 \(item)（年付）" : "用小鱼干开通 \(item)"
         }
+        if r.hasPrefix("reverse:") { return r == "reverse:dispute" ? "拒付收回" : "退款收回" }
         switch r {
         case "welcome": return "新账号礼物"
+        case "debt_repay": return "抵扣欠款"
         case "invite": return "邀请奖励"
         case "invite_topup": return "好友充值奖励"
         case "topup": return "充值"
@@ -423,7 +444,7 @@ final class FishLedgerWindow: NSObject, NSTableViewDataSource, NSTableViewDelega
 
     private func load() {
         head.stringValue = Fish.line
-        Fish.refresh { [weak self] in self?.head.stringValue = Fish.line }
+        Fish.refresh { [weak self] in self?.head.stringValue = Fish.debt > 0 ? Fish.line + "\n" + Fish.debtLine : Fish.line }
         Social.rpc("fish_history", ["p_limit": 300]) { [weak self] o, e in
             guard let self = self else { return }
             if let e = e { self.head.stringValue = "⚠️ " + e; return }

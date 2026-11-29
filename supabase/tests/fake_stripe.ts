@@ -6,6 +6,10 @@ export const stripe = {
   subs: new Map<string, Obj>(),
   sessions: new Map<string, Obj>(),          // retrievable sessions (fixtures)
   charges: new Map<string, Obj>(),
+  invoices: new Map<string, Obj>(),
+  deleted: [] as { path: string; query: Obj }[],     // DELETE calls (subscription cancel now)
+  expired: [] as string[],                            // checkout sessions expired via the API
+  failDelete: false,
   created: [] as Obj[],                      // checkout/sessions create params
   portals: [] as Obj[],                      // billing_portal/sessions create params
   posts: [] as { path: string; params: Obj }[],
@@ -20,7 +24,8 @@ export const stripe = {
   resendThrow: false,
   calls: 0,
   reset() {
-    this.customers.clear(); this.subs.clear(); this.sessions.clear(); this.charges.clear();
+    this.customers.clear(); this.subs.clear(); this.sessions.clear(); this.charges.clear(); this.invoices.clear();
+    this.deleted = []; this.expired = []; this.failDelete = false;
     this.created = []; this.portals = []; this.posts = []; this.mails = [];
     this.schedules.clear(); this.previews = []; this.previewAmount = 4410; this.upgradeInvoiceStatus = "paid";
     this.portalFlowsDisabled = false; this.searchDisabled = false; this.resendStatus = 200; this.resendThrow = false; this.calls = 0;
@@ -130,6 +135,15 @@ export function installFetch() {
       }
       return ok(sc);
     }
+    if (path.startsWith("subscriptions/") && method === "DELETE") {
+      const s = stripe.subs.get(path.split("/")[1]);
+      stripe.deleted.push({ path, query: Object.fromEntries(q) });
+      if (stripe.failDelete) return err(500, "Stripe is down");
+      if (!s) return err(404, "No such subscription", "resource_missing");
+      if (s.status === "canceled") return err(400, "This subscription is already canceled", "resource_missing");
+      Object.assign(s, { status: "canceled", ended_at: Math.floor(Date.now() / 1000), canceled_at: Math.floor(Date.now() / 1000) });
+      return ok(s);
+    }
     if (path.startsWith("subscriptions/")) {
       const s = stripe.subs.get(path.split("/")[1]);
       if (!s) return err(404, "No such subscription", "resource_missing");
@@ -158,10 +172,19 @@ export function installFetch() {
     }
     if (path === "checkout/sessions" && method === "GET") {
       // List (customer / status / created[gte] filters), newest first, like Stripe.
-      const cus = q.get("customer"), st = q.get("status"), gte = Number(q.get("created[gte]") ?? 0);
+      const cus = q.get("customer"), st = q.get("status"), gte = Number(q.get("created[gte]") ?? 0), pi = q.get("payment_intent");
       const hit = [...stripe.sessions.values()].filter((x) =>
-        (!cus || x.customer === cus) && (!st || x.status === st) && Number(x.created ?? 0) >= gte);
+        (!cus || x.customer === cus) && (!st || x.status === st) && Number(x.created ?? 0) >= gte && (!pi || x.payment_intent === pi));
       return ok({ data: hit.sort((x, y) => Number(y.created ?? 0) - Number(x.created ?? 0)) });
+    }
+    if (path.startsWith("checkout/sessions/") && path.endsWith("/expire") && method === "POST") {
+      const s = stripe.sessions.get(decodeURIComponent(path.split("/")[2]));
+      if (!s) return err(404, "No such checkout.session", "resource_missing");
+      if (s.raceExpired) { s.status = "expired"; return err(400, "Only Checkout Sessions with a status in [\"open\"] can be expired. This Checkout Session has a status of 'expired'."); }
+      if (s.status !== "open") return err(400, "Only open sessions can be expired");
+      s.status = "expired";
+      stripe.expired.push(s.id);
+      return ok(s);
     }
     if (path.startsWith("checkout/sessions/")) {
       const s = stripe.sessions.get(decodeURIComponent(path.split("/")[2]));
@@ -178,7 +201,15 @@ export function installFetch() {
       const c = stripe.charges.get(path.split("/")[1]);
       return c ? ok(c) : err(404, "No such charge", "resource_missing");
     }
-    if (path === "invoice_payments") return ok({ data: [] });
+    if (path === "invoice_payments") {
+      const pi = q.get("payment[payment_intent]");
+      const inv = pi ? [...stripe.invoices.values()].find((i) => i.payment_intent === pi) : null;
+      return ok({ data: inv ? [{ invoice: inv.id, status: "paid", payment: { type: "payment_intent", payment_intent: pi } }] : [] });
+    }
+    if (path.startsWith("invoices/") && method === "GET") {
+      const i = stripe.invoices.get(path.split("/")[1]);
+      return i ? ok(i) : err(404, "No such invoice", "resource_missing");
+    }
     return err(404, "unhandled " + method + " " + path);
   }) as typeof fetch;
 }

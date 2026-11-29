@@ -77,6 +77,27 @@ alter table public.fish_topups enable row level security;
 drop policy if exists "own topups read" on public.fish_topups;
 create policy "own topups read" on public.fish_topups for select using (auth.uid() = user_id);
 
+-- Refunds / chargebacks of top-ups (billing_fix.sql, S3): fish_reverse takes paid fish back; what is gone becomes debt.
+alter table public.fish_wallets add column if not exists debt int not null default 0;
+alter table public.fish_wallets drop constraint if exists fish_wallets_debt_check;
+alter table public.fish_wallets add constraint fish_wallets_debt_check check (debt >= 0);
+
+create table if not exists public.fish_reversals (
+  id text primary key,                      -- Stripe refund / dispute id (re_… / dp_… / ch_…:refund) = idempotency key
+  session_id text not null,                 -- fish_topups.id (cs_…)
+  user_id uuid not null references auth.users(id) on delete cascade,
+  reason text not null default '',          -- refund | dispute
+  target int not null default 0,            -- fish that should be reversed for this session after this event (cumulative)
+  taken int not null default 0,             -- taken from paid fish by this event
+  debt int not null default 0,              -- not there any more → added to fish_wallets.debt
+  at timestamptz not null default now()
+);
+create index if not exists fish_reversals_session on public.fish_reversals (session_id);
+alter table public.fish_reversals enable row level security;
+revoke all on table public.fish_reversals from public, anon, authenticated;
+grant all on table public.fish_reversals to service_role;
+alter table public.fish_reversals add column if not exists stopped text[] not null default '{}';  -- subscriptions.id stopped by a dispute (dispute_stop.sql)
+
 -- Plans / skills opened with fish live in subscriptions too (provider = 'fish', id = 'fish:<item>:<user>').
 alter table public.subscriptions add column if not exists auto_renew boolean not null default false;
 alter table public.subscriptions add column if not exists fish_interval text;
@@ -159,14 +180,20 @@ end $$;
 create or replace function public.fish_credit(uid uuid, p_kind text, p_amount int, p_reason text,
                                               p_task uuid default null, p_ref text default null) returns void
 language plpgsql security definer set search_path = public as $$
+declare owed int; x int;
 begin
   if p_amount is null or p_amount <= 0 then return; end if;
   if p_kind not in ('paid', 'reward') then raise exception 'bad fish kind %', p_kind; end if;
   perform fish_ensure(uid);
-  perform 1 from fish_wallets where user_id = uid for update;
-  if p_kind = 'paid' then update fish_wallets set paid = paid + p_amount where user_id = uid;
+  select debt into owed from fish_wallets where user_id = uid for update;
+  if p_kind = 'paid' then
+    x := least(coalesce(owed, 0), p_amount);
+    update fish_wallets set paid = paid + p_amount - x, debt = debt - x where user_id = uid;
   else update fish_wallets set reward = reward + p_amount where user_id = uid; end if;
   insert into fish_ledger (user_id, delta, reason, kind, task_id, ref) values (uid, p_amount, p_reason, p_kind, p_task, p_ref);
+  if p_kind = 'paid' and x > 0 then
+    insert into fish_ledger (user_id, delta, reason, kind, task_id, ref) values (uid, -x, 'debt_repay', 'paid', p_task, p_ref);
+  end if;
 end $$;
 
 -- Take p_amount: reward first (at most p_reward_cap), the rest from paid. Returns {from_reward, from_paid}.
@@ -180,6 +207,9 @@ begin
   select * into w from fish_wallets where user_id = uid for update;
   r := least(w.reward, greatest(coalesce(p_reward_cap, 0), 0), p_amount);
   p := p_amount - r;
+  if p > 0 and coalesce(w.debt, 0) > 0 then
+    raise exception '充值鱼干已冻结：有一笔退款 / 拒付还欠 % 条小鱼干，请联系 support@ordcat.de / Paid Dried Fish are frozen (refund or chargeback: % owed)', w.debt, w.debt;
+  end if;
   if w.paid < p then
     if p_reward_cap < p_amount then
       raise exception '小鱼干不够：要 % 条，奖励鱼干能抵 % 条，还差 % 条充值鱼干', p_amount, least(w.reward, p_reward_cap), p - w.paid;
@@ -229,6 +259,7 @@ begin
   select * into w from fish_wallets where user_id = uid;
   return json_build_object(
     'total', w.paid + w.reward, 'paid', w.paid, 'reward', w.reward, 'reward_cap_pct', 30,
+    'debt', coalesce(w.debt, 0), 'frozen', coalesce(w.debt, 0) > 0,
     'plan', ord_plan(uid),
     'prices', json_build_object('pro.month', 990, 'pro.year', 9504, 'max.month', 5900, 'max.year', 56640,
                                 'skill.month', fish_price('x', 'month', uid), 'credits', 300, 'credits_messages', 1500),
@@ -309,15 +340,19 @@ begin
 end $$;
 
 -- Cron / edge function (service_role): renew fish plans that end within a day and have auto-renew on.
--- Not enough fish → auto-renew turns off and renew_error says why.
+-- Not enough fish, or an open refund / chargeback debt (dispute_stop.sql) → auto-renew turns off and renew_error says why.
 create or replace function public.fish_autorenew_due() returns json
 language plpgsql security definer set search_path = public as $$
-declare s record; price int; ok int := 0; bad int := 0;
+declare s record; price int; ok int := 0; bad int := 0; owed int;
 begin
   for s in select * from subscriptions
            where provider = 'fish' and auto_renew and ends_at <= now() + interval '1 day' and ends_at > now() - interval '7 days'
            order by ends_at for update skip locked loop
     begin
+      owed := coalesce((select debt from fish_wallets where user_id = s.user_id), 0);
+      if owed > 0 then
+        raise exception '充值鱼干已冻结：有一笔退款 / 拒付还欠 % 条小鱼干，不自动续费 / Not renewed: % Dried Fish owed', owed, owed;
+      end if;
       price := fish_price(s.skill, coalesce(s.fish_interval, 'month'), s.user_id);
       perform fish_take(s.user_id, price, price * 30 / 100, 'renew:' || s.skill || '.' || coalesce(s.fish_interval, 'month'), null, s.id);
       update subscriptions set
@@ -359,6 +394,79 @@ begin
     end if;
   end if;
   return true;
+end $$;
+
+-- Stripe webhook (service_role only): a fish top-up was refunded / disputed. Reverses round(fish × refunded / amount)
+-- for the session in total (cumulative over all its refunds and disputes, never more than the top-up), from paid fish
+-- down to 0; the rest becomes debt (paid fish frozen until it is paid back by new paid fish). Each p_key only once.
+create or replace function public.fish_reverse(p_session text, p_key text, p_refunded_cents bigint, p_total_cents bigint,
+                                               p_reason text default 'refund') returns json
+language plpgsql security definer set search_path = public as $$
+declare t fish_topups; v_target int; v_done int; v_delta int; w fish_wallets; v_take int; v_owe int; n int;
+begin
+  if coalesce(p_session, '') = '' or coalesce(p_key, '') = '' then raise exception 'fish_reverse: session and key required'; end if;
+  select * into t from fish_topups where id = p_session for update;            -- serializes events of the same top-up
+  if not found then return json_build_object('ok', false, 'reason', 'no_topup'); end if;
+  insert into fish_reversals (id, session_id, user_id, reason) values (p_key, p_session, t.user_id, left(coalesce(p_reason, ''), 40))
+  on conflict (id) do nothing;
+  get diagnostics n = row_count;
+  if n = 0 then return json_build_object('ok', true, 'duplicate', true); end if;
+  if coalesce(p_total_cents, 0) <= 0 then
+    v_target := t.fish;
+  else
+    v_target := least(t.fish, round(t.fish::numeric * greatest(least(coalesce(p_refunded_cents, 0), p_total_cents), 0) / p_total_cents)::int);
+  end if;
+  select coalesce(sum(r.taken + r.debt), 0) into v_done from fish_reversals r where r.session_id = p_session and r.id <> p_key;
+  v_delta := v_target - v_done;
+  if v_delta <= 0 then
+    update fish_reversals set target = v_target where id = p_key;
+    return json_build_object('ok', true, 'reversed', 0, 'debt', 0, 'target', v_target);
+  end if;
+  perform fish_ensure(t.user_id);
+  select * into w from fish_wallets where user_id = t.user_id for update;
+  v_take := least(v_delta, greatest(w.paid, 0));
+  v_owe := v_delta - v_take;
+  update fish_wallets set paid = paid - v_take, debt = debt + v_owe where user_id = t.user_id;
+  if v_take > 0 then
+    insert into fish_ledger (user_id, delta, reason, kind, ref)
+    values (t.user_id, -v_take, 'reverse:' || left(coalesce(p_reason, ''), 30), 'paid', p_key);
+  end if;
+  update fish_reversals set target = v_target, taken = v_take, debt = v_owe where id = p_key;
+  return json_build_object('ok', true, 'user_id', t.user_id, 'reversed', v_take, 'debt', v_owe, 'target', v_target);
+end $$;
+
+-- Stripe webhook (service_role only, dispute_stop.sql): a fish top-up was DISPUTED (not a refund Lang made). Stops now the
+-- user's fish-bought plans / skills (provider = 'fish') that took paid fish (buy:… / renew:…) after this top-up was credited:
+-- status canceled, ends_at now, no renew, no fish back; then ord_wallet_sync. Bought before the top-up → untouched. Idempotent.
+create or replace function public.fish_dispute_stop(p_session text, p_key text default null) returns json
+language plpgsql security definer set search_path = public as $$
+declare t fish_topups; tid bigint; s record; ids text[] := '{}';
+begin
+  if coalesce(p_session, '') = '' then raise exception 'fish_dispute_stop: session required'; end if;
+  select * into t from fish_topups where id = p_session for update;            -- same lock as fish_reverse
+  if not found then return json_build_object('ok', false, 'reason', 'no_topup'); end if;
+  select min(l.id) into tid from fish_ledger l
+   where l.user_id = t.user_id and l.reason = 'topup' and l.ref = p_session and l.delta > 0;
+  for s in select x.* from subscriptions x
+           where x.user_id = t.user_id and x.provider = 'fish'
+             and x.status in ('active', 'trialing', 'past_due')
+             and coalesce(x.ends_at, x.renews_at, now() + interval '1 day') > now()
+             and exists (select 1 from fish_ledger l
+                         where l.user_id = t.user_id and l.ref = x.id and l.kind = 'paid' and l.delta < 0
+                           and (l.reason like 'buy:%' or l.reason like 'renew:%')
+                           and (case when tid is not null then l.id > tid else l.created_at >= t.at end))
+           order by x.id for update of x loop
+    update subscriptions
+       set status = 'canceled', ends_at = now(), renews_at = null, auto_renew = false,
+           renew_error = '拒付：已停用 / Stopped after a chargeback', updated_at = now()
+     where id = s.id;
+    ids := ids || s.id;
+  end loop;
+  perform ord_wallet_sync(t.user_id);
+  if p_key is not null and cardinality(ids) > 0 then
+    update fish_reversals set stopped = (select array(select distinct unnest(stopped || ids))) where id = p_key;
+  end if;
+  return json_build_object('ok', true, 'user_id', t.user_id, 'stopped', to_json(ids));
 end $$;
 
 -- ---------- 5. 猫帮圈：先用奖励鱼干，再用充值鱼干；退款各回各的 ----------
@@ -513,9 +621,10 @@ end $$;
 revoke all on function public.fish_wallet_tg(), public.cat_active_tg(), public.fish_ensure(uuid),
   public.fish_credit(uuid, text, int, text, uuid, text), public.fish_take(uuid, int, int, text, uuid, text),
   public.fish_price(text, text, uuid), public.fish_note_device(uuid, text), public.fish_autorenew_due(),
-  public.fish_topup(text, uuid, int, int, text) from public, anon, authenticated;
+  public.fish_topup(text, uuid, int, int, text), public.fish_reverse(text, text, bigint, bigint, text),
+  public.fish_dispute_stop(text, text) from public, anon, authenticated;
 grant execute on function public.fish_autorenew_due(), public.fish_topup(text, uuid, int, int, text),
-  public.invite_settle(uuid) to service_role;
+  public.fish_reverse(text, text, bigint, bigint, text), public.fish_dispute_stop(text, text), public.invite_settle(uuid) to service_role;
 revoke all on function public.fish_status(text), public.fish_history(bigint, int), public.fish_buy(text, text, boolean),
   public.fish_set_autorenew(text, boolean), public.invite_settle(uuid), public.invite_my_code(text),
   public.invite_redeem(text, text) from public, anon;
