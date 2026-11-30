@@ -182,7 +182,8 @@ html:not([data-lang=en]) .en{display:none!important}[data-lang=en] .zh{display:n
     <tr><th><span class="zh">情况</span><span class="en">What you send</span></th><th><span class="zh">消耗</span><span class="en">Cost</span></th></tr>
     <tr><td><span class="zh">一条普通消息</span><span class="en">A normal message</span></td><td class="y"><span class="zh">1 条</span><span class="en">1 message</span></td></tr>
     <tr><td><span class="zh">带图片</span><span class="en">With a picture</span></td><td class="y"><span class="zh">再加 1 条</span><span class="en">+1</span></td></tr>
-    <tr><td><span class="zh">上下文很长（超过 8k tokens）</span><span class="en">Long context (over 8k tokens)</span></td><td class="y"><span class="zh">再加 1 条</span><span class="en">+1</span></td></tr>
+    <tr><td><span class="zh">上下文很长</span><span class="en">Long context</span></td><td class="y"><span class="zh">每满 5k tokens 再加 1 条</span><span class="en">+1 for every full 5k tokens</span></td></tr>
+    <tr><td><span class="zh">回答很长</span><span class="en">Long answer</span></td><td class="y"><span class="zh">每满 800 tokens 再加 1 条</span><span class="en">+1 for every full 800 tokens</span></td></tr>
     <tr><td><span class="zh">Max 的高级模型</span><span class="en">Premium models (Max)</span></td><td class="y"><span class="zh">GPT-6.1 Terra ×10 · Gemini 3.8 Flash ×15 · Claude Sonnet 5.5 ×20</span><span class="en">GPT-6.1 Terra ×10 · Gemini 3.8 Flash ×15 · Claude Sonnet 5.5 ×20</span></td></tr>
     <tr><td><span class="zh">额度用完以后</span><span class="en">After you run out</span></td><td class="y"><span class="zh">切回自己的 Key；没有 Key 就用慢速模型，每天 30 条（Max 100 条）</span><span class="en">Switches back to your own key; without one, a slower model for 30 a day (100 for Max)</span></td></tr>
   </table></div>
