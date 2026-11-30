@@ -24,7 +24,7 @@ for (const [k, v] of Object.entries(env)) Deno.env.set(k, v);
 installFetch();
 
 // Fake model server (chat-proxy upstream): a stream that never ends by itself, or an error.
-const llm = { status: 200, calls: 0, lastBody: null as any };
+const llm = { status: 200, calls: 0, lastBody: null as any, pt: 9000, ct: 7 };
 const stripeFetch = globalThis.fetch;
 globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
@@ -40,7 +40,7 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
       if (llm.lastBody.stream === false) { c.close(); return; }
       if (n++ < 3) c.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"hi"}}]}\n'));
       else {
-        c.enqueue(enc.encode('data: {"choices":[],"usage":{"prompt_tokens":9000,"completion_tokens":7}}\n\ndata: [DONE]\n'));
+        c.enqueue(enc.encode(`data: {"choices":[],"usage":{"prompt_tokens":${llm.pt},"completion_tokens":${llm.ct}}}\n\ndata: [DONE]\n`));
         c.close();
       }
     },
@@ -69,7 +69,7 @@ await load("chat-proxy");
 const UID = "11111111-2222-3333-4444-555555555555";
 function fresh() {
   db.reset(); stripe.reset();
-  llm.status = 200; llm.calls = 0; llm.lastBody = null;
+  llm.status = 200; llm.calls = 0; llm.lastBody = null; llm.pt = 9000; llm.ct = 7;
   db.users.set("good", { id: UID, email: "mia@langgo.de" });
   db.rpc.set("ord_plan", () => "free");
 }
@@ -380,9 +380,21 @@ Deno.test("S1: a full stream settles the real credits (long context +1) once", a
   await new Promise((res) => setTimeout(res, 20));
   const s = db.rpcCalls.filter((c) => c.name === "proxy_settle");
   assertEquals(s.length, 1);
-  assertEquals(s[0].args.p_credits, 2);                 // 1 + (prompt 9000 > 8000)
+  assertEquals(s[0].args.p_credits, 2);                 // 1 + floor(9000/5000)
   assertEquals(s[0].args.p_prompt, 9000);
   assertEquals(s[0].args.p_ledger, nextLedger);
+});
+
+Deno.test("margin: every full 5k prompt tokens and every full 800 reply tokens add one credit", async () => {
+  fresh();
+  proxyDb();
+  llm.pt = 17000; llm.ct = 1200;
+  const r = await chat({ messages: [{ role: "user", content: "hi" }] });
+  await r.text();
+  await new Promise((res) => setTimeout(res, 20));
+  const s = db.rpcCalls.filter((c) => c.name === "proxy_settle");
+  assertEquals(s.length, 1);
+  assertEquals(s[0].args.p_credits, 5);                 // 1 + floor(17000/5000)=3 + floor(1200/800)=1
 });
 
 Deno.test("S1: premium multiplier and picture are asked for in the reservation; Max premium settles ×mult", async () => {

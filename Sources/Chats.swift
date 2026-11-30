@@ -413,6 +413,7 @@ final class ChatSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         menu.delegate = self
         table.menu = menu
         scroll.documentView = table
+        scroll.dsEdgeBlur(material: .sidebar, blending: .behindWindow)   // 渐进模糊 at the scroll edges (DesignSystem.swift)
         view.addSubview(scroll)
         // Titles use the full sidebar width (the column used to stay 100 pt wide → "X 上的…").
         scroll.contentView.postsFrameChangedNotifications = true
@@ -488,7 +489,7 @@ final class ChatSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
             tf.font = .systemFont(ofSize: 11, weight: .semibold)
             tf.textColor = .secondaryLabelColor
             if filter {
-                let b = NSButton(title: categoryFilter == nil ? "分类 ▾" : "\(categoryEmoji(categoryFilter!)) ▾",
+                let b = DSHitButton(title: categoryFilter == nil ? "分类 ▾" : "\(categoryEmoji(categoryFilter!)) ▾",
                                  target: self, action: #selector(showFilter(_:)))
                 b.isBordered = false
                 b.font = .systemFont(ofSize: 11)
@@ -500,7 +501,7 @@ final class ChatSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
                                              b.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
                 trailing = -60
                 if selectedProject != nil || categoryFilter != nil {
-                    let x = NSButton(title: "✕", target: self, action: #selector(clearFilters))
+                    let x = DSHitButton(title: "✕", target: self, action: #selector(clearFilters))
                     x.isBordered = false
                     x.font = .systemFont(ofSize: 11)
                     x.contentTintColor = .secondaryLabelColor
@@ -762,7 +763,7 @@ final class ChatSidebar: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
     }
     var onClearAll: (() -> Void)?
     @objc private func clearAll() { onClearAll?() }
-    let accountButton = NSButton(title: "", target: nil, action: nil)
+    let accountButton = DSHitButton(title: "", target: nil, action: nil)
     var onAccount: (() -> Void)?
     @objc private func openAccount() { onAccount?() }
     func refreshAccount() {

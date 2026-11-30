@@ -45,6 +45,7 @@ enum L10n {
     }
 
     static let en: [String: String] = [
+        "高级设置": "Advanced",
         "外观与语言": "Appearance & language",
         "切换语言后重启 OrdCat 生效。": "Language changes take effect after restarting OrdCat.",
         "说话": "Talking",

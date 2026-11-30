@@ -33,7 +33,7 @@ function err(status: number, code: string, message: string) {
 
 // Context per message (about 3 characters a token): free 16k, Pro 32k, Max 128k tokens.
 const LIMITS: Record<string, { ctxChars: number }> = {
-  free: { ctxChars: 48_000 }, pro: { ctxChars: 96_000 }, max: { ctxChars: 384_000 },
+  free: { ctxChars: 16_000 }, pro: { ctxChars: 96_000 }, max: { ctxChars: 384_000 },
 };
 
 // Keep the system prompt and the newest turns within the plan's context size.
@@ -139,9 +139,11 @@ Deno.serve(async (req) => {
     return err(r.status || 502, "upstream", `模型服务暂时不可用（${r.status}）${t.slice(0, 200)}`);
   }
 
-  // Credits: 1 per message, +1 with a picture, +1 for a long context, × model multiplier.
-  const creditsFor = (pt: number) => tier === "slow" ? 0 : (1 + (images > 0 ? 1 : 0) + (pt > 8000 ? 1 : 0)) * mult;
-  const charge = async (pt: number, ct: number, credits = creditsFor(pt)) => {
+  // Credits: 1 per message, +1 with a picture, +1 for every full 5k prompt tokens and +1 for every full 800 reply
+  // tokens (long contexts and long answers cost what they use, so every credit keeps a margin), × model multiplier.
+  const creditsFor = (pt: number, ct = 0) => tier === "slow" ? 0
+    : (1 + (images > 0 ? 1 : 0) + Math.floor(Math.max(pt, 0) / 5000) + Math.floor(Math.max(ct, 0) / 800)) * mult;
+  const charge = async (pt: number, ct: number, credits = creditsFor(pt, ct)) => {
     const cost = (pt * (up!.in ?? 0) + ct * (up!.out ?? 0)) / 1e6;
     await admin.rpc("proxy_settle", {
       p_ledger: ledgerId, p_credits: credits, p_model: up!.model,
@@ -188,7 +190,7 @@ Deno.serve(async (req) => {
     async cancel() {
       if (pt === 0) pt = Math.ceil(JSON.stringify(messages).length / 3);
       if (ct === 0) ct = Math.ceil(chars / 2);
-      try { await charge(pt, ct, Math.max(creditsFor(pt), reserved)); } catch (_) { /* reservation stands */ }
+      try { await charge(pt, ct, Math.max(creditsFor(pt, ct), reserved)); } catch (_) { /* reservation stands */ }
     },
   });
   return new Response(r.body.pipeThrough(tap), {

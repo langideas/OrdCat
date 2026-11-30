@@ -709,7 +709,7 @@ final class MiaoBar: NSObject, NSPopoverDelegate {
         colors.orientation = .horizontal
         colors.spacing = 8
         for (i, c) in MiaoStyle.colors.enumerated() {
-            let b = NSButton(title: "", target: self, action: #selector(colorChanged(_:)))
+            let b = DSHitButton(title: "", target: self, action: #selector(colorChanged(_:)))   // 20 pt swatch, 28 pt+ hit area
             b.tag = i
             b.isBordered = false
             b.wantsLayer = true

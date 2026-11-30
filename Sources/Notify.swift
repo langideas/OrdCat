@@ -85,7 +85,7 @@ final class NotifCenter {
 // MARK: - The bell (titlebar accessory of the settings window)
 
 final class NotifBell: NSTitlebarAccessoryViewController {
-    private let button = NSButton()
+    private let button = DSHitButton()
     private let badge = NSTextField(labelWithString: "")
     private let popover = NSPopover()
     private var token: UUID?
@@ -177,6 +177,7 @@ final class NotifPanel: NSViewController {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.documentView = doc
+        scroll.dsEdgeBlur(material: .popover)   // 渐进模糊 at the scroll edges (DesignSystem.swift)
         scroll.translatesAutoresizingMaskIntoConstraints = false
         empty.font = .systemFont(ofSize: 12)
         empty.textColor = .secondaryLabelColor

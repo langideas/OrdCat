@@ -3,15 +3,17 @@
 // The settings window is laid out with native Auto Layout, like macOS System Settings:
 // a sidebar on the left, the page on the right. Nothing is scaled, so text stays sharp,
 // and every page follows the window's width (text wraps, fields stretch).
+// Spacing, radii and type come from DS tokens (DesignSystem.swift): 4 pt grid, one label column,
+// one row inset, so labels, controls and separators line up on every page.
 
 import Cocoa
 
 enum SK {
-    static let labelW: CGFloat = 92
+    static let labelW: CGFloat = DS.Layout.labelColumn
 
     /// A label that wraps to whatever width Auto Layout gives it (never scaled, never clipped).
     final class WrapLabel: NSTextField {
-        init(_ s: String = "", size: CGFloat = 11.5, secondary: Bool = true, weight: NSFont.Weight = .regular) {
+        init(_ s: String = "", size: CGFloat = DS.Font.secondarySize, secondary: Bool = true, weight: NSFont.Weight = .regular) {
             super.init(frame: .zero)
             isEditable = false
             isSelectable = false
@@ -76,14 +78,14 @@ enum SK {
     final class Page: NSView {
         override var isFlipped: Bool { true }
         let stack = NSStackView()
-        static let inset: CGFloat = 28
+        static let inset: CGFloat = DS.Layout.pageInset
         init(title: String) {
             super.init(frame: NSRect(x: 0, y: 0, width: 520, height: 400))
             translatesAutoresizingMaskIntoConstraints = false
             stack.orientation = .vertical
             stack.alignment = .leading
-            stack.spacing = 10
-            stack.edgeInsets = NSEdgeInsets(top: 22, left: Page.inset, bottom: 28, right: Page.inset)
+            stack.spacing = DS.Space.m
+            stack.edgeInsets = NSEdgeInsets(top: DS.Space.xl, left: Page.inset, bottom: DS.Space.xxl, right: Page.inset)
             stack.translatesAutoresizingMaskIntoConstraints = false
             addSubview(stack)
             NSLayoutConstraint.activate([
@@ -92,8 +94,8 @@ enum SK {
                 stack.trailingAnchor.constraint(equalTo: trailingAnchor),
                 stack.bottomAnchor.constraint(equalTo: bottomAnchor)])
             let t = NSTextField(labelWithString: title)
-            t.font = .systemFont(ofSize: 22, weight: .bold)
-            add(t, full: false, gap: 16)
+            t.font = DS.Font.title
+            add(t, full: false, gap: DS.Space.l)
         }
         required init?(coder: NSCoder) { fatalError() }
 
@@ -106,14 +108,14 @@ enum SK {
         }
         func header(_ s: String) {
             if let last = stack.arrangedSubviews.last, last !== stack.arrangedSubviews.first {
-                stack.setCustomSpacing(22, after: last)
+                stack.setCustomSpacing(DS.Space.xl, after: last)
             }
             let l = NSTextField(labelWithString: s)
-            l.font = .systemFont(ofSize: 13, weight: .semibold)
-            add(l, full: false, gap: 8)
+            l.font = DS.Font.section
+            add(l, full: false, gap: DS.Space.s)
         }
         func hint(_ s: String) { add(WrapLabel(s)) }
-        func space(_ h: CGFloat = 12) {
+        func space(_ h: CGFloat = DS.Space.m) {
             if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(h, after: last) }
         }
 
@@ -132,7 +134,20 @@ enum SK {
                 leadingAnchor.constraint(equalTo: clip.leadingAnchor),
                 trailingAnchor.constraint(equalTo: clip.trailingAnchor),
                 topAnchor.constraint(equalTo: clip.topAnchor)])
+            // Soft blur at the top / bottom edge while there is more page past it.
+            sv.dsEdgeBlur()
             return sv
+        }
+
+        /// A folded "高级设置" section at this point of the page; put the rarely used rows into it.
+        @discardableResult
+        func disclosure(_ title: String = "高级设置", expanded: Bool = false) -> DSDisclosure {
+            if let last = stack.arrangedSubviews.last, last !== stack.arrangedSubviews.first {
+                stack.setCustomSpacing(DS.Space.xl, after: last)
+            }
+            let d = DSDisclosure(title: title, expanded: expanded)
+            add(d)
+            return d
         }
     }
 
@@ -161,7 +176,7 @@ enum SK {
                 layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.045).cgColor
                 layer?.borderColor = NSColor.separatorColor.cgColor
             }
-            layer?.cornerRadius = 10
+            layer?.cornerRadius = DS.Radius.group
             layer?.borderWidth = 0.5
         }
         @discardableResult
@@ -171,7 +186,8 @@ enum SK {
                 line.boxType = .separator
                 line.translatesAutoresizingMaskIntoConstraints = false
                 stack.addArrangedSubview(line)
-                line.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -24).isActive = true
+                // Separators start on the row inset, under the labels.
+                line.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -2 * DS.Layout.rowInset).isActive = true
             }
             row.translatesAutoresizingMaskIntoConstraints = false
             stack.addArrangedSubview(row)
@@ -184,32 +200,33 @@ enum SK {
     static func rowBox() -> NSView {
         let r = NSView()
         r.translatesAutoresizingMaskIntoConstraints = false
-        r.heightAnchor.constraint(greaterThanOrEqualToConstant: 40).isActive = true
-        let low = r.heightAnchor.constraint(equalToConstant: 40)
+        r.heightAnchor.constraint(greaterThanOrEqualToConstant: DS.Layout.rowHeight).isActive = true
+        let low = r.heightAnchor.constraint(equalToConstant: DS.Layout.rowHeight)
         low.priority = .init(200)
         low.isActive = true
         return r
     }
     private static func fit(_ v: NSView, in r: NSView) {
-        v.topAnchor.constraint(greaterThanOrEqualTo: r.topAnchor, constant: 8).isActive = true
-        v.bottomAnchor.constraint(lessThanOrEqualTo: r.bottomAnchor, constant: -8).isActive = true
+        v.topAnchor.constraint(greaterThanOrEqualTo: r.topAnchor, constant: DS.Space.s).isActive = true
+        v.bottomAnchor.constraint(lessThanOrEqualTo: r.bottomAnchor, constant: -DS.Space.s).isActive = true
         v.centerYAnchor.constraint(equalTo: r.centerYAnchor).isActive = true
     }
 
     /// 「标题 …… 控件」 row. `fill` stretches the control (text fields); otherwise it keeps its size.
     static func row(_ title: String, _ control: NSView, fill: Bool = true, maxW: CGFloat? = nil) -> NSView {
         let r = rowBox()
-        let l = WrapLabel(title, size: 13, secondary: false)
+        let l = WrapLabel(title, size: DS.Font.bodySize, secondary: false)
         control.translatesAutoresizingMaskIntoConstraints = false
         r.addSubview(l); r.addSubview(control)
         fit(l, in: r); fit(control, in: r)
-        l.leadingAnchor.constraint(equalTo: r.leadingAnchor, constant: 14).isActive = true
+        // Label and control share one baseline-ish centre line; controls start on one column on every page.
+        l.leadingAnchor.constraint(equalTo: r.leadingAnchor, constant: DS.Layout.rowInset).isActive = true
         l.widthAnchor.constraint(equalToConstant: labelW).isActive = true
-        control.trailingAnchor.constraint(equalTo: r.trailingAnchor, constant: -14).isActive = true
+        control.trailingAnchor.constraint(equalTo: r.trailingAnchor, constant: -DS.Layout.rowInset).isActive = true
         if fill && maxW == nil {
-            control.leadingAnchor.constraint(equalTo: l.trailingAnchor, constant: 10).isActive = true
+            control.leadingAnchor.constraint(equalTo: l.trailingAnchor, constant: DS.Space.m).isActive = true
         } else {
-            control.leadingAnchor.constraint(greaterThanOrEqualTo: l.trailingAnchor, constant: 10).isActive = true
+            control.leadingAnchor.constraint(greaterThanOrEqualTo: l.trailingAnchor, constant: DS.Space.m).isActive = true
             if let m = maxW {
                 let w = control.widthAnchor.constraint(equalToConstant: m)
                 w.priority = .init(700)
@@ -225,13 +242,13 @@ enum SK {
         let col = NSStackView()
         col.orientation = .vertical
         col.alignment = .leading
-        col.spacing = 2
+        col.spacing = DS.Space.xxs
         col.translatesAutoresizingMaskIntoConstraints = false
-        let t = WrapLabel(title, size: 13, secondary: false)
+        let t = WrapLabel(title, size: DS.Font.bodySize, secondary: false)
         col.addArrangedSubview(t)
         t.widthAnchor.constraint(equalTo: col.widthAnchor).isActive = true
         if let s = sub {
-            let d = WrapLabel(s, size: 11)
+            let d = WrapLabel(s, size: DS.Font.captionSize)
             col.addArrangedSubview(d)
             d.widthAnchor.constraint(equalTo: col.widthAnchor).isActive = true
         }
@@ -240,9 +257,9 @@ enum SK {
         r.addSubview(col); r.addSubview(sw)
         fit(col, in: r)
         sw.centerYAnchor.constraint(equalTo: r.centerYAnchor).isActive = true
-        col.leadingAnchor.constraint(equalTo: r.leadingAnchor, constant: 14).isActive = true
-        col.trailingAnchor.constraint(equalTo: sw.leadingAnchor, constant: -12).isActive = true
-        sw.trailingAnchor.constraint(equalTo: r.trailingAnchor, constant: -14).isActive = true
+        col.leadingAnchor.constraint(equalTo: r.leadingAnchor, constant: DS.Layout.rowInset).isActive = true
+        col.trailingAnchor.constraint(equalTo: sw.leadingAnchor, constant: -DS.Space.m).isActive = true
+        sw.trailingAnchor.constraint(equalTo: r.trailingAnchor, constant: -DS.Layout.rowInset).isActive = true
         sw.setContentHuggingPriority(.required, for: .horizontal)
         sw.setContentCompressionResistancePriority(.required, for: .horizontal)
         return r
@@ -254,26 +271,32 @@ enum SK {
         left.translatesAutoresizingMaskIntoConstraints = false
         r.addSubview(left)
         fit(left, in: r)
-        left.leadingAnchor.constraint(equalTo: r.leadingAnchor, constant: 14).isActive = true
+        left.leadingAnchor.constraint(equalTo: r.leadingAnchor, constant: DS.Layout.rowInset).isActive = true
         if let c = right {
             c.translatesAutoresizingMaskIntoConstraints = false
             r.addSubview(c)
             c.centerYAnchor.constraint(equalTo: r.centerYAnchor).isActive = true
-            c.trailingAnchor.constraint(equalTo: r.trailingAnchor, constant: -14).isActive = true
-            left.trailingAnchor.constraint(equalTo: c.leadingAnchor, constant: -12).isActive = true
+            c.trailingAnchor.constraint(equalTo: r.trailingAnchor, constant: -DS.Layout.rowInset).isActive = true
+            left.trailingAnchor.constraint(equalTo: c.leadingAnchor, constant: -DS.Space.m).isActive = true
             c.setContentHuggingPriority(.required, for: .horizontal)
             c.setContentCompressionResistancePriority(.required, for: .horizontal)
         } else {
-            left.trailingAnchor.constraint(equalTo: r.trailingAnchor, constant: -14).isActive = true
+            left.trailingAnchor.constraint(equalTo: r.trailingAnchor, constant: -DS.Layout.rowInset).isActive = true
         }
         return r
     }
 
     /// A line of buttons; `trailing` pushes them to the right edge.
     static func buttons(_ bs: [NSView], trailing: Bool = false) -> NSView {
+        // 视觉层级: one clear primary per row. If the titles picked more than one primary,
+        // only the last (the trailing "commit" button) stays primary; explicitly set styles are left alone.
+        let primaries = bs.compactMap { $0 as? OCButton }.filter { $0.style == .primary }
+        if primaries.count > 1 {
+            for b in primaries.dropLast() where b.forcedStyle == nil { b.style = .secondary }
+        }
         let s = NSStackView(views: bs)
         s.orientation = .horizontal
-        s.spacing = 8
+        s.spacing = DS.Space.s
         s.alignment = .centerY
         s.translatesAutoresizingMaskIntoConstraints = false
         if trailing {
@@ -307,6 +330,7 @@ final class SettingsSidebar: NSView {
         let title: NSTextField
         var onClick: (() -> Void)?
         var selected = false { didSet { needsDisplay = true; title.textColor = selected ? .white : .labelColor; icon.contentTintColor = selected ? .white : .controlAccentColor } }
+        private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
         init(symbol: String, title t: String) {
             title = NSTextField(labelWithString: t)
             super.init(frame: .zero)
@@ -315,25 +339,40 @@ final class SettingsSidebar: NSView {
             icon.symbolConfiguration = .init(pointSize: 14, weight: .medium)
             icon.contentTintColor = .controlAccentColor
             icon.translatesAutoresizingMaskIntoConstraints = false
-            title.font = .systemFont(ofSize: 13)
+            title.font = DS.Font.body
             title.translatesAutoresizingMaskIntoConstraints = false
             title.lineBreakMode = .byTruncatingTail
             addSubview(icon); addSubview(title)
             NSLayoutConstraint.activate([
-                heightAnchor.constraint(equalToConstant: 30),
-                icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+                // 32 pt rows with no gap between them: the whole column is clickable, the highlight
+                // is drawn 1 pt in from top and bottom so it still looks like separate 30 pt pills.
+                heightAnchor.constraint(equalToConstant: 32),
+                icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: DS.Space.s),
                 icon.centerYAnchor.constraint(equalTo: centerYAnchor),
                 icon.widthAnchor.constraint(equalToConstant: 20),
-                title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
-                title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
+                title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: DS.Space.s),
+                title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -DS.Space.s),
                 title.centerYAnchor.constraint(equalTo: centerYAnchor)])
         }
         required init?(coder: NSCoder) { fatalError() }
         override func draw(_ dirtyRect: NSRect) {
-            guard selected else { return }
-            NSColor.controlAccentColor.setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+            let pill = bounds.insetBy(dx: 0, dy: 1)
+            if selected {
+                NSColor.controlAccentColor.setFill()
+            } else if hovering {
+                NSColor.labelColor.withAlphaComponent(0.06).setFill()
+            } else { return }
+            NSBezierPath(roundedRect: pill, xRadius: DS.Radius.chip, yRadius: DS.Radius.chip).fill()
         }
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            for t in trackingAreas { removeTrackingArea(t) }
+            addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                           owner: self, userInfo: nil))
+        }
+        override func mouseEntered(with event: NSEvent) { hovering = true }
+        override func mouseExited(with event: NSEvent) { hovering = false }
+        override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
         override func mouseDown(with event: NSEvent) { onClick?() }
     }
 
@@ -349,15 +388,15 @@ final class SettingsSidebar: NSView {
         let s = NSStackView()
         s.orientation = .vertical
         s.alignment = .leading
-        s.spacing = 2
+        s.spacing = 0
         s.translatesAutoresizingMaskIntoConstraints = false
         fx.addSubview(s)
         NSLayoutConstraint.activate([
             fx.topAnchor.constraint(equalTo: topAnchor), fx.bottomAnchor.constraint(equalTo: bottomAnchor),
             fx.leadingAnchor.constraint(equalTo: leadingAnchor), fx.trailingAnchor.constraint(equalTo: trailingAnchor),
-            s.topAnchor.constraint(equalTo: fx.topAnchor, constant: 14),
-            s.leadingAnchor.constraint(equalTo: fx.leadingAnchor, constant: 10),
-            s.trailingAnchor.constraint(equalTo: fx.trailingAnchor, constant: -10)])
+            s.topAnchor.constraint(equalTo: fx.topAnchor, constant: DS.Space.m),
+            s.leadingAnchor.constraint(equalTo: fx.leadingAnchor, constant: DS.Space.s + DS.Space.xxs),
+            s.trailingAnchor.constraint(equalTo: fx.trailingAnchor, constant: -(DS.Space.s + DS.Space.xxs))])
         for (i, (sym, t)) in items.enumerated() {
             let it = Item(symbol: sym, title: t)
             it.onClick = { [weak self] in self?.select(i); self?.onSelect?(i) }

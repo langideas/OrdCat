@@ -170,6 +170,7 @@ final class FollowListWindow: NSObject, NSWindowDelegate {
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.documentView = doc
+        scroll.dsEdgeBlur()   // 渐进模糊 at the scroll edges (DesignSystem.swift)
         scroll.translatesAutoresizingMaskIntoConstraints = false
         let root = NSView()
         for v in [tabs, status, scroll] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
@@ -479,6 +480,7 @@ final class DMWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         leftScroll.hasVerticalScroller = true
         leftScroll.drawsBackground = false
         leftScroll.documentView = doc
+        leftScroll.dsEdgeBlur()   // 渐进模糊 at the scroll edges (DesignSystem.swift)
         let support = OCButton(title: "💬 联系客服", target: self, action: #selector(contactSupport))
         support.chip = true
         support.style = .secondary
@@ -494,6 +496,7 @@ final class DMWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         tScroll.hasVerticalScroller = true
         tScroll.drawsBackground = false
         tScroll.documentView = transcript
+        tScroll.dsEdgeBlur()   // 渐进模糊 at the scroll edges (DesignSystem.swift)
         transcript.autoresizingMask = [.width]
         input.placeholderString = "写私信…（回车发送）"
         input.font = .systemFont(ofSize: 13)
@@ -565,7 +568,7 @@ final class DMWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     private func threadRow(name: String, last: String, unread: Int, peer p: String) -> NSView {
         let title = (unread > 0 ? "● " : "") + name + "\n" + (last.count > 26 ? String(last.prefix(26)) + "…" : last)
-        let b = NSButton(title: "", target: self, action: #selector(pick(_:)))
+        let b = DSHitButton(title: "", target: self, action: #selector(pick(_:)))
         b.isBordered = false
         b.alignment = .left
         b.identifier = NSUserInterfaceItemIdentifier(p)

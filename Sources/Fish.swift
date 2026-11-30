@@ -425,6 +425,7 @@ final class FishLedgerWindow: NSObject, NSTableViewDataSource, NSTableViewDelega
         table.usesAlternatingRowBackgroundColors = true
         let scroll = NSScrollView()
         scroll.documentView = table
+        scroll.dsEdgeBlur()   // 渐进模糊 at the scroll edges (DesignSystem.swift)
         scroll.hasVerticalScroller = true
         scroll.translatesAutoresizingMaskIntoConstraints = false
         let root = NSView()

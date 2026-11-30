@@ -231,6 +231,7 @@ final class AgentLogWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate
         table.delegate = self
         let listScroll = NSScrollView()
         listScroll.documentView = table
+        listScroll.dsEdgeBlur()   // 渐进模糊 at the scroll edges (DesignSystem.swift)
         listScroll.hasVerticalScroller = true
         listScroll.drawsBackground = false
         listScroll.translatesAutoresizingMaskIntoConstraints = false
@@ -245,6 +246,7 @@ final class AgentLogWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate
         textView.textContainer?.widthTracksTextView = true
         let detailScroll = NSScrollView()
         detailScroll.documentView = textView
+        detailScroll.dsEdgeBlur()   // 渐进模糊 at the scroll edges (DesignSystem.swift)
         detailScroll.hasVerticalScroller = true
         detailScroll.drawsBackground = false
         detailScroll.translatesAutoresizingMaskIntoConstraints = false

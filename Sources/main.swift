@@ -1248,28 +1248,71 @@ final class CatView: NSView {
         let h = currentHead
         return hypot(p.x - h.x, p.y - h.y) < 110 ? self : nil
     }
+    // Drag (弹簧动画): the cat follows the pointer 1:1; past the top / bottom limit it rubber-bands
+    // (moves only part of the way), and on release it springs back inside, keeping the fling speed.
+    private var dragOriginY: CGFloat = 0
+    private var dragAnchorY: CGFloat = 0
+    private var dragLastY: CGFloat = 0
+    private var dragLastT: TimeInterval = 0
+    private var dragVelocity: CGFloat = 0
+    private lazy var settle: DSSpring = {
+        let s = DSSpring(stiffness: 360, damping: 30)
+        s.onChange = { [weak self] p in
+            guard let self = self, let w = self.window else { return }
+            w.setFrameOrigin(NSPoint(x: w.frame.origin.x, y: p.y))
+            self.onMoved?()
+        }
+        return s
+    }()
+
+    /// Allowed window y range (same limits as before the polish).
+    private func dragLimits(_ w: NSWindow) -> (CGFloat, CGFloat) {
+        guard let vis = w.screen?.visibleFrame else { return (-CGFloat.greatestFiniteMagnitude, CGFloat.greatestFiniteMagnitude) }
+        return (vis.minY - 60, vis.maxY - w.frame.height + 20)
+    }
+
     override func mouseDown(with event: NSEvent) {
+        settle.stop()
         dragStart = NSEvent.mouseLocation
         dragged = false
+        dragOriginY = window?.frame.origin.y ?? 0
+        dragAnchorY = NSEvent.mouseLocation.y
+        dragLastY = dragOriginY
+        dragLastT = ProcessInfo.processInfo.systemUptime
+        dragVelocity = 0
     }
     override func mouseDragged(with event: NSEvent) {
         guard let w = window, let start = dragStart else { return }
         let now = NSEvent.mouseLocation
-        let dy = now.y - start.y
-        if abs(dy) > 3 { dragged = true }
+        if abs(now.y - start.y) > 3 { dragged = true }
         if dragged {
-            var f = w.frame
-            f.origin.y += dy
-            if let vis = w.screen?.visibleFrame {
-                f.origin.y = min(max(f.origin.y, vis.minY - 60), vis.maxY - f.height + 20)
+            let (lo, hi) = dragLimits(w)
+            let y = dsRubberBand(dragOriginY + (now.y - dragAnchorY), min: lo, max: hi)
+            let t = ProcessInfo.processInfo.systemUptime
+            if t - dragLastT > 0.001 {
+                // Smoothed pointer speed, handed to the release spring.
+                dragVelocity = 0.7 * dragVelocity + 0.3 * (y - dragLastY) / CGFloat(t - dragLastT)
             }
-            w.setFrameOrigin(f.origin)
-            dragStart = now
+            dragLastY = y; dragLastT = t
+            w.setFrameOrigin(NSPoint(x: w.frame.origin.x, y: y))
             onMoved?()
         }
     }
     override func mouseUp(with event: NSEvent) {
-        if dragged, let w = window { Prefs.catY = Double(w.frame.origin.y) }
+        if dragged, let w = window {
+            let (lo, hi) = dragLimits(w)
+            let cur = w.frame.origin.y
+            let y = min(max(cur, lo), hi)
+            Prefs.catY = Double(y)
+            if abs(y - cur) > 0.5 {
+                if DS.reduceMotion {
+                    w.setFrameOrigin(NSPoint(x: w.frame.origin.x, y: y))
+                    onMoved?()
+                } else {
+                    settle.animate(to: CGPoint(x: 0, y: y), from: CGPoint(x: 0, y: cur), velocity: CGPoint(x: 0, y: dragVelocity))
+                }
+            }
+        }
         if !dragged {
             if event.modifierFlags.contains(.control) { onRightClick?() } else { onClick?() }
         }
@@ -1293,7 +1336,8 @@ final class KeyPanel: NSPanel {
 }
 
 func iconButton(_ title: String, _ target: AnyObject, _ action: Selector, tip: String) -> NSButton {
-    let b = NSButton(title: title, target: target, action: action)
+    // DSHitButton: clickable one ring past the visible bezel (DesignSystem.swift).
+    let b = DSHitButton(title: title, target: target, action: action)
     b.bezelStyle = .rounded
     b.toolTip = tip
     return b
@@ -1378,22 +1422,23 @@ final class Bubble: NSObject {
     private let input = NSTextField()
     private var micButton: NSButton!
     private var sendButton: NSButton!
-    private let shareChip = NSButton(title: "", target: nil, action: nil)
-    private let shareClose = NSButton(title: "✕", target: nil, action: nil)
+    // Chips and their ✕ are DSHitButtons: the ✕ (22 pt) is clickable over a 28 pt+ square, the chip one ring past its pill.
+    private let shareChip = DSHitButton(title: "", target: nil, action: nil)
+    private let shareClose = DSHitButton(title: "✕", target: nil, action: nil)
     /// Title of the page the user can share (nil = nothing shareable, chip hidden).
     private(set) var shareTitle: String?
     private(set) var sharing = false
     var onShareChanged: ((Bool) -> Void)?
     // 🎧 正在收听 (喵传) chip, under the share chip. Text set by the app delegate; nil hides it.
-    private let listenChip = NSButton(title: "", target: nil, action: nil)
-    private let listenClose = NSButton(title: "✕", target: nil, action: nil)
+    private let listenChip = DSHitButton(title: "", target: nil, action: nil)
+    private let listenClose = DSHitButton(title: "✕", target: nil, action: nil)
     private(set) var listenTitle: String?
     private(set) var listenActive = false
     var onListenMenu: ((NSView) -> Void)?
     var onListenClose: (() -> Void)?
     // 🔊 正在听: an app on this Mac is making sound. Text set by the app delegate; nil hides it.
-    private let soundChip = NSButton(title: "", target: nil, action: nil)
-    private let soundClose = NSButton(title: "✕", target: nil, action: nil)
+    private let soundChip = DSHitButton(title: "", target: nil, action: nil)
+    private let soundClose = DSHitButton(title: "✕", target: nil, action: nil)
     private(set) var soundTitle: String?
     private(set) var soundActive = false
     var onSoundClick: ((NSView) -> Void)?
@@ -1401,7 +1446,7 @@ final class Bubble: NSObject {
     // ➕ attachments waiting to be sent with the next message.
     private var plusButton: NSButton!
     private let attachLabel = NSTextField(labelWithString: "")
-    private let attachClear = NSButton(title: "✕", target: nil, action: nil)
+    private let attachClear = DSHitButton(title: "✕", target: nil, action: nil)
     private(set) var pendingImages: [Data] = []
     private(set) var pendingFiles: [PendingFile] = []
     var onNotice: ((String) -> Void)?
@@ -1455,9 +1500,10 @@ final class Bubble: NSObject {
             self?.applyTheme()
         }
         card.wantsLayer = true
-        card.layer?.cornerRadius = 20
+        card.layer?.cornerRadius = DS.Radius.bubble
         card.layer?.masksToBounds = true
         content.addSubview(card)
+        followSpring.onChange = { [weak self] p in self?.panel.setFrameOrigin(p) }
 
         title.font = .systemFont(ofSize: 12, weight: .bold)
         title.textColor = kAmber
@@ -1487,7 +1533,7 @@ final class Bubble: NSObject {
         signalButton.toolTip = "打开信号站"
         card.addSubview(signalButton)
 
-        levelButton = NSButton(title: "", target: self, action: #selector(doLevel))
+        levelButton = DSHitButton(title: "", target: self, action: #selector(doLevel))
         levelButton.isBordered = false
         levelButton.imagePosition = .imageOnly
         levelButton.isHidden = true
@@ -1512,6 +1558,8 @@ final class Bubble: NSObject {
         scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
         card.addSubview(scroll)
+        // 渐进模糊: long answers fade into the card's own material at the top / bottom edge while scrolled.
+        scroll.dsEdgeBlur(material: .hudWindow, blending: .behindWindow, height: 18)
 
         input.placeholderString = "和小猫说点什么…（回车发送）"
         input.font = .systemFont(ofSize: 13)
@@ -1532,8 +1580,8 @@ final class Bubble: NSObject {
         styleVoiceButton(micButton, listening: false)
         card.addSubview(micButton)
 
-        speakPause = NSButton(title: "", target: self, action: #selector(doSpeakPause))
-        speakStop = NSButton(title: "", target: self, action: #selector(doSpeakStop))
+        speakPause = DSHitButton(title: "", target: self, action: #selector(doSpeakPause))
+        speakStop = DSHitButton(title: "", target: self, action: #selector(doSpeakStop))
         for (b, sym, tip) in [(speakPause!, "pause.fill", "暂停朗读"), (speakStop!, "stop.fill", "停止朗读（Esc 也可以）")] {
             b.isBordered = false
             b.image = NSImage(systemSymbolName: sym, accessibilityDescription: tip)?
@@ -1550,7 +1598,7 @@ final class Bubble: NSObject {
 
         shareChip.isBordered = false
         shareChip.wantsLayer = true
-        shareChip.layer?.cornerRadius = 11
+        shareChip.layer?.cornerRadius = 11   // pill: half of the 22 pt chip height
         shareChip.layer?.backgroundColor = Theme.fg.withAlphaComponent(0.10).cgColor
         shareChip.font = .systemFont(ofSize: 11)
         shareChip.contentTintColor = Theme.fg
@@ -1796,10 +1844,10 @@ final class Bubble: NSObject {
         para.lineBreakMode = .byWordWrapping
         para.alignment = .left
         for (i, item) in list.enumerated() {
-            let b = NSButton(title: "", target: self, action: #selector(doChoice(_:)))
+            let b = DSHitButton(title: "", target: self, action: #selector(doChoice(_:)))
             b.isBordered = false
             b.wantsLayer = true
-            b.layer?.cornerRadius = 9
+            b.layer?.cornerRadius = DS.Radius.control
             b.layer?.backgroundColor = Theme.fg.withAlphaComponent(0.09).cgColor
             b.layer?.borderWidth = 1
             b.layer?.borderColor = kAmber.withAlphaComponent(0.35).cgColor
@@ -1934,12 +1982,24 @@ final class Bubble: NSObject {
 
     private func present(makeKey: Bool) {
         layout()
+        let appearing = !panel.isVisible || panel.alphaValue < 0.5
         if !panel.isVisible { panel.alphaValue = 0 }
         if makeKey { panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
+        // 弹簧动画: the card settles in with a small spring while it fades in (off with 减弱动态效果).
+        if appearing { DS.popIn(card.layer, from: 0.97) }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
             panel.animator().alphaValue = 1
         }
+    }
+
+    /// The cat moved (drag, hover lean): the bubble follows it with a spring instead of jumping.
+    private let followSpring = DSSpring(stiffness: 420, damping: 36)
+    private var following = false
+    func followCat() {
+        following = true
+        layout()
+        following = false
     }
 
     /// Level icons right after the title: ~11pt, amber glow, no "Lv" text; hidden at Lv0 and while reading aloud.
@@ -1977,7 +2037,7 @@ final class Bubble: NSObject {
         }
         var textH = min(max(used, 18), 300)
         // Action buttons: equal widths filling the row (up to 4 per row; 2 per row when a title is long).
-        let actGap: CGFloat = 6
+        let actGap: CGFloat = DS.Space.s
         let longest = actionButtons.map { ceil($0.intrinsicContentSize.width) }.max() ?? 0
         var perRow = min(4, max(1, actionButtons.count))
         while perRow > 1 && (inner - actGap * CGFloat(perRow - 1)) / CGFloat(perRow) < longest { perRow -= 1 }
@@ -1990,7 +2050,8 @@ final class Bubble: NSObject {
                                                     options: [.usesLineFragmentOrigin, .usesFontLeading])
             choiceHs.append(ceil(r.height) + 14)
         }
-        let choicesH: CGFloat = choiceHs.reduce(0) { $0 + $1 + 6 } + (choiceHs.isEmpty ? 0 : 4)
+        let choiceGap: CGFloat = DS.Space.s
+        let choicesH: CGFloat = choiceHs.reduce(0) { $0 + $1 + choiceGap } + (choiceHs.isEmpty ? 0 : DS.Space.xs)
         let chatH: CGFloat = chatMode ? 44 : 0
         let showChip = chatMode && shareTitle != nil
         let chipH: CGFloat = showChip ? 32 : 0
@@ -2010,7 +2071,7 @@ final class Bubble: NSObject {
         // Header buttons hug their text (right to left) so 📶 and the level icons fit next to them.
         // Amber chips (OCButton.chip) with a small gap between them.
         let fitW: (NSButton, CGFloat) -> CGFloat = { b, maxW in min(maxW, ceil(b.intrinsicContentSize.width)) }
-        let gap: CGFloat = 6
+        let gap: CGFloat = DS.Space.s
         let ew = fitW(expandButton, 110), tw = fitW(topicsButton, 120), qw = fitW(squareButton, 90), sw = fitW(signalButton, 96)
         expandButton.frame = NSRect(x: width - pad - ew, y: y - 2, width: ew, height: 20)
         expandButton.isHidden = !chatMode
@@ -2035,8 +2096,8 @@ final class Bubble: NSObject {
         if !choiceButtons.isEmpty {
             y -= 4
             for (i, b) in choiceButtons.enumerated() {
-                y -= choiceHs[i] + 6
-                b.frame = NSRect(x: left, y: y + 3, width: choiceW, height: choiceHs[i])
+                y -= choiceHs[i] + choiceGap
+                b.frame = NSRect(x: left, y: y + choiceGap / 2, width: choiceW, height: choiceHs[i])
             }
         }
         if !actionButtons.isEmpty {
@@ -2089,10 +2150,11 @@ final class Bubble: NSObject {
         if micButton.image != nil && micButton.contentTintColor == nil { micButton.toolTip = voiceTip() }
         if chatMode {
             y -= chatH
-            // ➕, input, voice and send share one 30pt row with even 6pt gaps.
+            // ➕, input, voice and send share one 30pt row with even 8pt gaps (4 pt grid).
+            let g = DS.Space.s
             plusButton.frame = NSRect(x: left, y: y + 8, width: 30, height: 30)
-            input.frame = NSRect(x: left + 36, y: y + 8, width: inner - 36 - 6 - 40 - 6 - 64, height: 30)
-            micButton.frame = NSRect(x: left + inner - 64 - 6 - 40, y: y + 8, width: 40, height: 30)
+            input.frame = NSRect(x: left + 30 + g, y: y + 8, width: inner - 30 - g - g - 40 - g - 64, height: 30)
+            micButton.frame = NSRect(x: left + inner - 64 - g - 40, y: y + 8, width: 40, height: 30)
             sendButton.frame = NSRect(x: left + inner - 64, y: y + 8, width: 64, height: 30)
         }
 
@@ -2112,7 +2174,16 @@ final class Bubble: NSObject {
             x = max(vis.minX + 8, x)
             yy = min(max(vis.minY + 8, yy), vis.maxY - h - 8)
         }
-        panel.setFrame(NSRect(x: x, y: yy, width: width, height: h), display: true)
+        let target = NSRect(x: x, y: yy, width: width, height: h)
+        if following && panel.isVisible && !DS.reduceMotion {
+            // Size changes at once; the origin springs toward the cat, interruptible by the next move.
+            let start = followSpring.isAnimating ? followSpring.value : panel.frame.origin
+            panel.setFrame(NSRect(origin: start, size: target.size), display: true)
+            followSpring.animate(to: target.origin, from: start)
+        } else {
+            followSpring.stop()
+            panel.setFrame(target, display: true)
+        }
         panel.contentView?.frame = NSRect(x: 0, y: 0, width: width, height: h)
         card.frame = NSRect(x: 0, y: 0, width: width, height: h)
         if scrollToEnd { textView.scrollToEndOfDocument(nil) }
@@ -2256,6 +2327,7 @@ final class ChatWindowController: NSObject, NSWindowDelegate, NSSplitViewDelegat
         transcript.isVerticallyResizable = true
         transcript.textContainer?.widthTracksTextView = true
         scroll.documentView = transcript
+        scroll.dsEdgeBlur()   // 渐进模糊 at the scroll edges (DesignSystem.swift)
         v.addSubview(scroll)
 
         let sep = NSBox(frame: NSRect(x: 0, y: 99, width: W, height: 1))
@@ -2263,7 +2335,7 @@ final class ChatWindowController: NSObject, NSWindowDelegate, NSSplitViewDelegat
         sep.autoresizingMask = [.width, .maxYMargin]
         v.addSubview(sep)
 
-        let sideB = NSButton(title: "◧", target: self, action: #selector(toggleSidebar))
+        let sideB = DSHitButton(title: "◧", target: self, action: #selector(toggleSidebar))
         sideB.bezelStyle = .rounded
         sideB.controlSize = .small
         sideB.toolTip = "显示/隐藏左侧的对话和项目栏"
@@ -2893,10 +2965,14 @@ final class SettingsController: NSObject, NSWindowDelegate {
         p.header("陪伴")
         let g2 = SK.Group()
         g2.add(sw("selectWatch", "选中文字时竖起耳朵提示"))
-        g2.add(sw("selectFallback", "兼容模式", sub: "读不到选中内容时，自动复制再还原剪贴板"))
         g2.add(sw("clipWatch", "复制文字时提示"))
         g2.add(sw("care", "久坐 / 熬夜温柔提醒"))
         p.add(g2)
+        // 渐进式披露: the rarely needed compatibility switch sits behind 高级设置.
+        let adv = p.disclosure()
+        let g2b = SK.Group()
+        g2b.add(sw("selectFallback", "兼容模式", sub: "读不到选中内容时，自动复制再还原剪贴板"))
+        adv.add(g2b)
 
         p.header("权限")
         axStatus.font = .systemFont(ofSize: 13)
@@ -2905,7 +2981,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
         p.add(g3)
         p.hint("选中文字提示需要「辅助功能」权限：系统设置 → 隐私与安全性 → 辅助功能，打开 OrdCat。从 v0.2.8 起小猫用这台 Mac 自己的签名，授权一次以后更新不会再丢。如果开关是开着却没用，先用「−」删掉旧的 OrdCat 再重新添加。")
 
-        p.space(20)
+        p.space(DS.Space.l)
         p.add(SK.buttons([SK.button("清空聊天记录", self, #selector(clearHistory))]))
         return p
     }
@@ -2935,13 +3011,15 @@ final class SettingsController: NSObject, NSWindowDelegate {
         g2.add(SK.row("记忆保留", retentionPopup, fill: false, maxW: 140))
         g2.add(SK.row("排除应用", field(excluded)))
         p.add(g2)
-        p.add(memStats)
         p.hint("「喵推」等技能在 设置 → 技能 里开关。")
-        p.space(20)
+        p.space(DS.Space.l)
         p.add(SK.buttons([SK.button("授权屏幕录制", self, #selector(askScreen)),
-                          SK.button("查看当前上下文", self, #selector(previewContext)),
-                          SK.button("清空记忆", self, #selector(clearMemory)),
-                          SK.button("数据文件夹", self, #selector(openData))]))
+                          SK.button("清空记忆", self, #selector(clearMemory))]))
+        // 渐进式披露: engine stats and developer-ish tools fold away.
+        let adv = p.disclosure()
+        adv.add(memStats)
+        adv.add(SK.buttons([SK.button("查看当前上下文", self, #selector(previewContext)),
+                            SK.button("数据文件夹", self, #selector(openData))]))
         return p
     }
 
@@ -3027,15 +3105,17 @@ final class SettingsController: NSObject, NSWindowDelegate {
         p.add(SK.buttons([SK.button("💬 在线客服", self, #selector(supportChat)),
                           SK.button("✉️ 发邮件", self, #selector(supportMail))]))
 
-        p.header("签名与授权")
+        p.header("更新内容")
+        p.add(notesLabel)
+
+        // 渐进式披露: signing repair is rarely needed, so it sits behind 高级设置.
+        let adv = p.disclosure()
+        adv.header("签名与授权")
         signLabel.font = .systemFont(ofSize: 12)
         signLabel.textColor = .labelColor
         let g2 = SK.Group()
         g2.add(SK.info(signLabel, SK.button("修复授权", self, #selector(repairSigning))))
-        p.add(g2)
-
-        p.header("更新内容")
-        p.add(notesLabel)
+        adv.add(g2)
         return p
     }
 
@@ -3692,7 +3772,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         catView.onRightClick = { [weak self] in self?.settings.show(page: .cat) }
         catView.onMoved = { [weak self] in
             guard let self = self, self.bubble.isShown else { return }
-            self.bubble.layout()
+            self.bubble.followCat()
         }
         catPanel.orderFrontRegardless()
         catView.peekIn()

@@ -284,7 +284,9 @@ private final class SkillTile: NSView {
 }
 
 /// One icon in the bubble's left rail: small round disc, amber glow when lit, card on hover, click to switch.
-final class SkillRailIcon: NSView {
+/// Hit area: one ring past the 32 pt disc (rail icons split the gap between them, no dead strip).
+/// Hover card: safe triangle (DSHoverIntent) so moving diagonally toward the card does not close it.
+final class SkillRailIcon: NSView, DSHitExpandable {
     let id: String
     var onClick: ((String) -> Void)?
     private let disc = NSView()
@@ -294,6 +296,10 @@ final class SkillRailIcon: NSView {
     private var item: SkillsPane.RailItem?
     private let popover = NSPopover()
     private var hovering = false
+    private let intent = DSHoverIntent()
+    /// The rail icon whose card is open; a newly hovered icon closes it at once.
+    private static weak var openIcon: SkillRailIcon?
+    var dsHitOutset: NSSize { NSSize(width: DS.Hit.ring, height: DS.Hit.ring) }
 
     init(id: String) {
         self.id = id
@@ -358,13 +364,41 @@ final class SkillRailIcon: NSView {
     }
     override func mouseEntered(with event: NSEvent) {
         hovering = true
+        intent.cancel()
+        if let other = SkillRailIcon.openIcon, other !== self { other.closeCard() }
         guard let it = item else { return }
+        if popover.isShown { return }
         popover.appearance = Theme.bubbleAppearance
         popover.contentViewController = card(it)
         popover.show(relativeTo: bounds, of: self, preferredEdge: .minX)
+        SkillRailIcon.openIcon = self
     }
-    override func mouseExited(with event: NSEvent) { hovering = false; popover.close() }
-    override func viewWillMove(toWindow newWindow: NSWindow?) { if newWindow == nil { popover.close() } }
+    override func mouseExited(with event: NSEvent) {
+        hovering = false
+        guard popover.isShown else { return }
+        // Safe triangle: keep the card while the pointer heads toward it (or rests on it); close otherwise.
+        intent.anchorExited(anchor: { [weak self] in
+            guard let self = self, let w = self.window else { return .zero }
+            return w.convertToScreen(self.convert(self.bounds, to: nil))
+        }, target: { [weak self] in
+            guard let self = self, self.popover.isShown else { return nil }
+            return self.popover.contentViewController?.view.window?.frame
+        }, close: { [weak self] in
+            guard let self = self, !self.hovering else { return }
+            self.closeCard()
+        })
+    }
+    private func closeCard() {
+        intent.cancel()
+        popover.close()
+        if SkillRailIcon.openIcon === self { SkillRailIcon.openIcon = nil }
+    }
+    override func viewWillMove(toWindow newWindow: NSWindow?) { if newWindow == nil { closeCard() } }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard !isHidden else { return nil }
+        if frame.contains(point) { return super.hitTest(point) }
+        return dsRingContains(point, outset: dsHitOutset) ? self : nil
+    }
     override func mouseDown(with event: NSEvent) { onClick?(id) }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 }

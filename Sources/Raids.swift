@@ -658,6 +658,7 @@ final class RaidsWindow: NSObject, NSWindowDelegate {
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.documentView = doc
+        scroll.dsEdgeBlur()   // 渐进模糊 at the scroll edges (DesignSystem.swift)
         status.font = .systemFont(ofSize: 12)
         status.textColor = .secondaryLabelColor
         for v in [head, explain, caps, tabs, scroll, status] as [NSView] {
@@ -837,6 +838,7 @@ final class RaidDetailWindow: NSObject, NSWindowDelegate {
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.documentView = doc
+        scroll.dsEdgeBlur()   // 渐进模糊 at the scroll edges (DesignSystem.swift)
         let root = NSView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(scroll)

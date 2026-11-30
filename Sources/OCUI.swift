@@ -3,13 +3,15 @@
 // OCButton is a drop-in NSButton: `OCButton(title:target:action:)` keeps every target / action / enabled
 // rule, but draws its own rounded "module" (fill + hairline border) instead of the system bezel.
 // Style is picked from the title (保存 / 发布… = primary, 清空 / 删除… = danger) unless set explicitly.
+// Since the 2026-11-30 UI polish it is a DSHitButton: clickable one ring past its edge (chips: at least 28 pt tall),
+// and corner radii / fonts come from DS tokens (DesignSystem.swift).
 
 import AppKit
 import QuartzCore
 
 enum OCStyle { case primary, secondary, neutral, danger }
 
-final class OCButton: NSButton {
+final class OCButton: DSHitButton {
     /// Set to force a style; nil = choose from the title.
     var forcedStyle: OCStyle? { didSet { refresh() } }
     var style: OCStyle {
@@ -20,8 +22,8 @@ final class OCButton: NSButton {
     /// Compact pill for tight spots (chat bubble header): 20pt tall, 11pt text, small padding.
     var chip = false {
         didSet {
-            layer?.cornerRadius = chip ? 6 : 8
-            font = .systemFont(ofSize: chip ? 11 : (small ? 11 : 13), weight: .medium)
+            layer?.cornerRadius = chip ? DS.Radius.chip : DS.Radius.control
+            font = .systemFont(ofSize: (chip || small) ? DS.Font.captionSize : DS.Font.bodySize, weight: .medium)
             invalidateIntrinsicContentSize(); refresh()
         }
     }
@@ -38,11 +40,11 @@ final class OCButton: NSButton {
         super.isBordered = false
         super.bezelStyle = .rounded
         wantsLayer = true
-        layer?.cornerRadius = 8
+        layer?.cornerRadius = DS.Radius.control
         layer?.cornerCurve = .continuous
         layer?.borderWidth = 1
         focusRingType = .none
-        font = .systemFont(ofSize: 13, weight: .medium)
+        font = DS.Font.control
         refresh()
     }
 
@@ -52,7 +54,7 @@ final class OCButton: NSButton {
     override var controlSize: NSControl.ControlSize {
         didSet {
             small = controlSize == .small || controlSize == .mini
-            font = .systemFont(ofSize: (small || chip) ? 11 : 13, weight: .medium)
+            font = .systemFont(ofSize: (small || chip) ? DS.Font.captionSize : DS.Font.bodySize, weight: .medium)
             invalidateIntrinsicContentSize(); refresh()
         }
     }
@@ -118,7 +120,7 @@ final class OCButton: NSButton {
         super.contentTintColor = c.text
         let p = NSMutableParagraphStyle(); p.alignment = alignment == .left ? .left : .center
         attributedTitle = NSAttributedString(string: title, attributes: [
-            .font: font ?? .systemFont(ofSize: 13, weight: .medium),
+            .font: font ?? DS.Font.control,
             .foregroundColor: c.text, .paragraphStyle: p])
         alphaValue = isEnabled ? 1 : 0.4
     }
@@ -153,7 +155,7 @@ final class OCButton: NSButton {
     }
 
     private func squeeze(_ down: Bool) {
-        guard let layer = layer, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        guard let layer = layer, !DS.reduceMotion else { return }
         let from = layer.presentation()?.transform ?? layer.transform
         let to = down ? scaled(0.96) : CATransform3DIdentity
         let a: CABasicAnimation
@@ -190,7 +192,7 @@ final class OCCard: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.cornerRadius = 12
+        layer?.cornerRadius = DS.Radius.card
         layer?.cornerCurve = .continuous
         layer?.borderWidth = 1
         refresh()
