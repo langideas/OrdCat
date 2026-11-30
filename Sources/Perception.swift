@@ -282,7 +282,7 @@ final class ScreenReader {
                 root: AXUIElement? = nil) -> (title: String, frame: CGRect, elements: [ScreenElement]) {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.3)   // a frozen app must never freeze the cat
-        if (Prefs.perception || Prefs.pageShare || Prefs.xMode) && !manualAXEnabled.contains(pid) {
+        if (Prefs.perception || Prefs.pageShare) && !manualAXEnabled.contains(pid) {
             // Electron apps (VS Code, Slack, Notion…) only expose their tree when asked.
             AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
             // Chromium browsers build the web-page tree only for assistive clients.

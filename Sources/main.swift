@@ -24,8 +24,6 @@ let kPresets: [Preset] = [
     // 本地（离线，不用 Key）
     Preset(name: "Ollama（本地离线）", base: "http://localhost:11434/v1", model: "qwen2.5:7b"),
     Preset(name: "LM Studio（本地离线）", base: "http://localhost:1234/v1", model: ""),
-    // 会员额度，不用 Key（要登录；设置 → 用户 → 会员）
-    Preset(name: "OrdCat 托管（会员额度，不用 Key）", base: Account.hostedBase, model: "ordcat"),
     // 国内可直连
     Preset(name: "通义千问 · 阿里云百炼", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen3.8-flash"),
     Preset(name: "智谱 GLM", base: "https://open.bigmodel.cn/api/paas/v4", model: "glm-5.3-flash"),
@@ -143,16 +141,24 @@ enum Keychain {
 enum Prefs {
     static let d = UserDefaults.standard
     private static func bool(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) as? Bool ?? def }
+    /// Your own model's address (OpenAI-compatible). Empty until you enter one in 设置 → 模型.
+    /// An address from an older version that only worked with an OrdCat account ("ordcat://…") counts as empty.
     static var base: String {
-        get { d.string(forKey: "base") ?? kPresets[0].base }
+        get {
+            let v = d.string(forKey: "base") ?? ""
+            return v.hasPrefix("ordcat://") ? "" : v
+        }
         set { d.set(newValue, forKey: "base") }
     }
     static var model: String {
-        get { d.string(forKey: "model") ?? kPresets[0].model }
+        get {
+            let raw = d.string(forKey: "base") ?? ""
+            return raw.hasPrefix("ordcat://") ? "" : (d.string(forKey: "model") ?? "")
+        }
         set { d.set(newValue, forKey: "model") }
     }
     static var presetIndex: Int {
-        get { d.object(forKey: "preset") as? Int ?? 0 }
+        get { d.object(forKey: "preset") as? Int ?? (kPresets.count - 1) }
         set { d.set(newValue, forKey: "preset") }
     }
     static var voice: Bool { get { bool("voice", true) } set { d.set(newValue, forKey: "voice") } }
@@ -250,23 +256,13 @@ final class LLM {
     }
 
     func stream(_ history: [[String: Any]], context: String? = nil, attempt: Int = 0,
-                hosted: (URL, [String: String])? = nil,
                 onDelta: @escaping (String) -> Void,
                 onDone: @escaping (String?, String?) -> Void) {
         cancel()
         var base = Prefs.base.trimmingCharacters(in: .whitespacesAndNewlines)
         while base.hasSuffix("/") { base.removeLast() }
-        // OrdCat 托管: get the proxy address and a fresh login token first.
-        if base == Account.hostedBase && hosted == nil {
-            Account.shared.hostedEndpoint { [weak self] url, headers, err in
-                guard let u = url else { onDone(nil, err ?? "OrdCat 托管模型暂时用不了"); return }
-                self?.stream(history, context: context, attempt: attempt, hosted: (u, headers), onDelta: onDelta, onDone: onDone)
-            }
-            return
-        }
-        let target = hosted?.0 ?? URL(string: base + "/chat/completions")
-        guard !base.isEmpty, let url = target else {
-            onDone(nil, "还没设置模型哦～右键点我 → 设置，就能和我聊天啦。")
+        guard !base.isEmpty, let url = URL(string: base + "/chat/completions") else {
+            onDone(nil, "还没设置模型哦～右键点我 → 设置 → 模型，填上你自己的模型地址、Key 和模型名，就能和我聊天啦。")
             return
         }
         var req = URLRequest(url: url)
@@ -274,8 +270,7 @@ final class LLM {
         req.timeoutInterval = 120
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let key = Keychain.get()
-        if !key.isEmpty && hosted == nil { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
-        for (k, v) in hosted?.1 ?? [:] { req.setValue(v, forHTTPHeaderField: k) }
+        if !key.isEmpty { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
         var system = RemoteConfig.shared.systemPrompt ?? kSystemPrompt
         if let c = context, !c.isEmpty { system += "\n\n" + c }
         if L10n.english { system += "\n\nThe user's interface language is English: reply in English unless they write to you in another language or ask otherwise." }
@@ -299,13 +294,6 @@ final class LLM {
                     for try await line in bytes.lines {
                         errText += line
                         if errText.count > 600 { break }
-                    }
-                    // OrdCat 托管: the proxy explains itself (额度用完 / 太快 / 没登录).
-                    if hosted != nil {
-                        let o = (try? JSONSerialization.jsonObject(with: Data(errText.utf8))) as? [String: Any]
-                        let m = ((o?["error"] as? [String: Any])?["message"] as? String) ?? "OrdCat 托管模型返回了错误（\(h.statusCode)）"
-                        DispatchQueue.main.async { onDone(nil, m) }
-                        return
                     }
                     // Per-minute token quota (e.g. Groq free tier: "Limit 8000, Used 4412, Requested 3671").
                     // Wait the time the provider asks for and try again quietly, with a smaller context if needed.
@@ -961,7 +949,7 @@ final class CatView: NSView {
     var onRightClick: (() -> Void)?
     var onMoved: (() -> Void)?
 
-    private let aura = CALayer()      // Max: the wide sunset glow around the rig
+    private let aura = CALayer()      // container layer around the rig
     private let rig = CALayer()
     private let cat = CALayer()
     private let head = CAShapeLayer()
@@ -971,24 +959,6 @@ final class CatView: NSView {
     private let eyeR = CAShapeLayer()
     private let paw = CAShapeLayer()
     private let excl = CAShapeLayer()
-
-    /// 订阅会员 glow around the whole cat (follows its shape and peeks), same as the avatar badge:
-    /// Pro = one soft amber glow; Max = a tight amber rim plus a wide sunset (coral) glow. Off for everyone else.
-    func setMember(_ tier: MemberTier) {
-        rig.shadowColor = kAmber.cgColor
-        rig.shadowOffset = .zero
-        aura.shadowColor = kSunset.cgColor
-        aura.shadowOffset = .zero
-        switch tier {
-        case .none:
-            rig.shadowOpacity = 0; aura.shadowOpacity = 0
-        case .pro:
-            rig.shadowRadius = 7; rig.shadowOpacity = 0.55; aura.shadowOpacity = 0
-        case .max:
-            rig.shadowRadius = 3.5; rig.shadowOpacity = 0.9
-            aura.shadowRadius = 12; aura.shadowOpacity = 0.75
-        }
-    }
 
     private let tilt: CGFloat = 18 * .pi / 180
     private let restOffset: CGFloat = 0       // classic v0.1.3 peek
@@ -1411,7 +1381,7 @@ final class Bubble: NSObject {
     /// Tappable full-width rows (reply ideas): click one to use it.
     private var choiceButtons: [NSButton] = []
     private var choiceActions: [() -> Void] = []
-    /// What the bubble shows right now, set by the caller ("xcard"); any new notify/openChat clears it.
+    /// What the bubble shows right now, set by the caller; any new notify/openChat clears it.
     var tag: String?
     /// Read-aloud controls in the header, shown while the cat is speaking.
     private var speakPause: NSButton!
@@ -1429,13 +1399,6 @@ final class Bubble: NSObject {
     private(set) var shareTitle: String?
     private(set) var sharing = false
     var onShareChanged: ((Bool) -> Void)?
-    // 🎧 正在收听 (喵传) chip, under the share chip. Text set by the app delegate; nil hides it.
-    private let listenChip = DSHitButton(title: "", target: nil, action: nil)
-    private let listenClose = DSHitButton(title: "✕", target: nil, action: nil)
-    private(set) var listenTitle: String?
-    private(set) var listenActive = false
-    var onListenMenu: ((NSView) -> Void)?
-    var onListenClose: (() -> Void)?
     // 🔊 正在听: an app on this Mac is making sound. Text set by the app delegate; nil hides it.
     private let soundChip = DSHitButton(title: "", target: nil, action: nil)
     private let soundClose = DSHitButton(title: "✕", target: nil, action: nil)
@@ -1456,23 +1419,10 @@ final class Bubble: NSObject {
     var onExpand: (() -> Void)?
     var onTopics: ((NSView) -> Void)?
     private var topicsButton: NSButton!
-    private var squareButton: NSButton!
-    private var signalButton: NSButton!
-    /// 小猫等级 icons right after the "OrdCat" title (hidden at Lv0). Click → 设置 → 用户.
-    private var levelButton: NSButton!
-    var onLevel: (() -> Void)?
     var onMic: (() -> Void)?
     var anchor: () -> NSPoint = { .zero }   // cat head centre, screen coords
-    /// 技能栏: a slim column of skill icons on the card's left edge, chat mode only (Lang 2026-11-23).
-    var skillItems: () -> [SkillsPane.RailItem] = { [] }
-    var onSkillToggle: ((String) -> Void)?
-    private var railIcons: [SkillRailIcon] = []
-    private let railLine = NSBox()
-    private let railW: CGFloat = 46
-    private var railShown: Bool { chatMode && !railIcons.isEmpty }
     /// Roomier in chat (header buttons + input row), a little narrower for one-off hints.
-    /// The rail adds its own width, so the text area stays as wide as before.
-    var width: CGFloat { chatMode ? 420 + (railIcons.isEmpty ? 0 : railW) : 360 }
+    var width: CGFloat { chatMode ? 420 : 360 }
 
     var isShown: Bool { panel.isVisible && panel.alphaValue > 0.01 }
     var hasDraft: Bool { !input.stringValue.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -1520,28 +1470,6 @@ final class Bubble: NSObject {
         (topicsButton as? OCButton)?.style = .secondary
         topicsButton.toolTip = "默认只参考当前页面；想接着聊以前的内容，在这里选"
         card.addSubview(topicsButton)
-
-        squareButton = OCButton(title: "🐟 喵副本", target: self, action: #selector(doSquare))
-        (squareButton as? OCButton)?.chip = true
-        (squareButton as? OCButton)?.style = .secondary
-        squareButton.toolTip = "打开喵副本"
-        card.addSubview(squareButton)
-
-        signalButton = OCButton(title: L10n.english ? "📶 Signals" : "📶 信号站", target: self, action: #selector(doSignal))
-        (signalButton as? OCButton)?.chip = true
-        (signalButton as? OCButton)?.style = .secondary
-        signalButton.toolTip = "打开信号站"
-        card.addSubview(signalButton)
-
-        levelButton = DSHitButton(title: "", target: self, action: #selector(doLevel))
-        levelButton.isBordered = false
-        levelButton.imagePosition = .imageOnly
-        levelButton.isHidden = true
-        card.addSubview(levelButton)
-        NotificationCenter.default.addObserver(forName: CatLevel.changed, object: nil, queue: .main) { [weak self] _ in
-            guard let self = self, self.isShown else { return }
-            self.layout()
-        }
 
         textView.isEditable = false
         textView.isSelectable = true
@@ -1615,29 +1543,13 @@ final class Bubble: NSObject {
         shareClose.action = #selector(closeShare)
         shareClose.toolTip = "这次对话不分享这个页面"
         card.addSubview(shareClose)
-        for (b, sel, tip) in [(listenChip, #selector(listenClicked), "选一段喵传听到的内容来聊"),
-                              (soundChip, #selector(soundClicked), "让小猫一起听这个应用的声音（在本机转成文字，只留最近 10 分钟，不保存）"),
+        for (b, sel, tip) in [(soundChip, #selector(soundClicked), "让小猫一起听这个应用的声音（在本机转成文字，只留最近 10 分钟，不保存）"),
                               (attachClear, #selector(clearAttachments), "移除附件")] {
             b.isBordered = false
             b.target = self
             b.action = sel
             b.toolTip = tip
         }
-        listenChip.wantsLayer = true
-        listenChip.layer?.cornerRadius = 11
-        listenChip.layer?.backgroundColor = Theme.fg.withAlphaComponent(0.10).cgColor
-        listenChip.font = .systemFont(ofSize: 11)
-        listenChip.contentTintColor = Theme.fg
-        listenChip.alignment = .left
-        listenChip.lineBreakMode = .byTruncatingTail
-        card.addSubview(listenChip)
-        listenClose.isBordered = false
-        listenClose.font = .systemFont(ofSize: 11)
-        listenClose.contentTintColor = .secondaryLabelColor
-        listenClose.target = self
-        listenClose.action = #selector(closeListen)
-        listenClose.toolTip = "这次对话不带收听内容"
-        card.addSubview(listenClose)
         for (chip, close, sel, tip) in [(soundChip, soundClose, #selector(closeSound), "这次对话不带这个声音")] {
             chip.wantsLayer = true
             chip.layer?.cornerRadius = 11
@@ -1662,41 +1574,10 @@ final class Bubble: NSObject {
         attachClear.font = .systemFont(ofSize: 11)
         attachClear.contentTintColor = .secondaryLabelColor
         card.addSubview(attachClear)
-
-        railLine.boxType = .custom
-        railLine.borderWidth = 0
-        railLine.fillColor = Theme.fg.withAlphaComponent(0.10)
-        railLine.isHidden = true
-        card.addSubview(railLine)
-        NotificationCenter.default.addObserver(forName: SkillsPane.changed, object: nil, queue: .main) { [weak self] _ in
-            guard let self = self else { return }
-            self.refreshRail()
-            if self.isShown && self.chatMode { self.layout(scrollToEnd: false) }
-        }
-    }
-
-    /// Build or update the rail icons from the skills list.
-    private func refreshRail() {
-        let items = skillItems()
-        if railIcons.map({ $0.id }) != items.map({ $0.id }) {
-            railIcons.forEach { $0.removeFromSuperview() }
-            railIcons = items.map { it in
-                let v = SkillRailIcon(id: it.id)
-                v.onClick = { [weak self] id in self?.onSkillToggle?(id) }
-                v.isHidden = true
-                card.addSubview(v)
-                return v
-            }
-        }
-        for (v, it) in zip(railIcons, items) { v.update(it) }
     }
 
     @objc private func chipClicked() { if !sharing { setShare(title: shareTitle, on: true); onShareChanged?(true) } }
     @objc private func closeShare() { setShare(title: shareTitle, on: false); onShareChanged?(false) }
-
-    // MARK: 🎧 正在收听
-    @objc private func listenClicked() { onListenMenu?(listenChip) }
-    @objc private func closeListen() { onListenClose?() }
 
     // MARK: 🔊 正在听
     @objc private func soundClicked() { onSoundClick?(soundChip) }
@@ -1708,15 +1589,6 @@ final class Bubble: NSObject {
         soundTitle = title
         soundActive = active && title != nil
         if let t = title { soundChip.title = "  " + t + (soundActive ? "  ⌄" : "") }
-        if isShown { layout(scrollToEnd: false) }
-    }
-
-    /// title nil hides the chip; active shows ✕ (something is being brought into the chat).
-    func setListen(title: String?, active: Bool) {
-        guard title != listenTitle || active != listenActive else { return }
-        listenTitle = title
-        listenActive = active && title != nil
-        if let t = title { listenChip.title = "  " + t + "  ⌄" }
         if isShown { layout(scrollToEnd: false) }
     }
 
@@ -1789,9 +1661,6 @@ final class Bubble: NSObject {
 
     @objc private func doExpand() { onExpand?() }
     @objc private func doTopics() { onTopics?(topicsButton) }
-    @objc private func doSquare() { TaskSquare.shared.showWindow() }
-    @objc private func doSignal() { SignalStation.shared.showWindow() }
-    @objc private func doLevel() { onLevel?() }
     @objc private func doMic() { onMic?() }
     @objc private func doSpeakPause() { onSpeakPause?() }
     @objc private func doSpeakStop() { onSpeakStop?() }
@@ -1822,12 +1691,8 @@ final class Bubble: NSObject {
         }
         shareChip.layer?.backgroundColor = Theme.fg.withAlphaComponent(0.10).cgColor
         shareChip.contentTintColor = Theme.fg
-        listenChip.layer?.backgroundColor = Theme.fg.withAlphaComponent(0.10).cgColor
-        listenChip.contentTintColor = Theme.fg
         soundChip.layer?.backgroundColor = Theme.fg.withAlphaComponent(0.10).cgColor
         soundChip.contentTintColor = Theme.fg
-        railLine.fillColor = Theme.fg.withAlphaComponent(0.10)
-        refreshRail()
         for b in choiceButtons {
             b.layer?.backgroundColor = Theme.fg.withAlphaComponent(0.09).cgColor
             let at = NSMutableAttributedString(attributedString: b.attributedTitle)
@@ -2002,25 +1867,9 @@ final class Bubble: NSObject {
         following = false
     }
 
-    /// Level icons right after the title: ~11pt, amber glow, no "Lv" text; hidden at Lv0 and while reading aloud.
-    private func layoutLevel(titleY y: CGFloat, speaking: Bool) {
-        let lc = CatLevel.shared
-        let lv = lc.level
-        let x = title.frame.minX + ceil(title.attributedStringValue.size().width) + 5
-        let limit = chatMode ? signalButton.frame.minX - 2 : width - 14
-        var img = RankIcon.strip(level: lv, height: 11)
-        if img.size.width > limit - x { img = RankIcon.strip(level: lv, height: 11, maxRepeat: 1) }
-        guard lv > 0, !speaking, img.size.width <= limit - x else { levelButton.isHidden = true; return }
-        levelButton.image = img
-        levelButton.frame = NSRect(x: x, y: y - 1, width: img.size.width, height: 16)
-        levelButton.toolTip = L10n.english ? "Lv\(lv) · \(lc.days) days together" : "Lv\(lv) · 已陪伴 \(lc.days) 天"
-        levelButton.isHidden = false
-    }
-
     func layout(scrollToEnd: Bool = true) {
         let pad: CGFloat = 16
-        if chatMode && railIcons.isEmpty { refreshRail() }
-        let left = pad + (railShown ? railW : 0)
+        let left = pad
         let inner = width - left - pad
         textView.frame = NSRect(x: 0, y: 0, width: inner, height: 10)
         textView.textContainer?.containerSize = NSSize(width: inner, height: .greatestFiniteMagnitude)
@@ -2035,7 +1884,7 @@ final class Bubble: NSObject {
                                    options: [.usesLineFragmentOrigin, .usesFontLeading])
             used = max(used, ceil(r.height))
         }
-        var textH = min(max(used, 18), 300)
+        let textH = min(max(used, 18), 300)
         // Action buttons: equal widths filling the row (up to 4 per row; 2 per row when a title is long).
         let actGap: CGFloat = DS.Space.s
         let longest = actionButtons.map { ceil($0.intrinsicContentSize.width) }.max() ?? 0
@@ -2055,35 +1904,25 @@ final class Bubble: NSObject {
         let chatH: CGFloat = chatMode ? 44 : 0
         let showChip = chatMode && shareTitle != nil
         let chipH: CGFloat = showChip ? 32 : 0
-        let showListen = chatMode && listenTitle != nil
-        let listenH: CGFloat = showListen ? (showChip ? 26 : 32) : 0
         let showSound = chatMode && soundTitle != nil
-        let soundH: CGFloat = showSound ? ((showChip || showListen) ? 26 : 32) : 0
+        let soundH: CGFloat = showSound ? (showChip ? 26 : 32) : 0
         let hasAttach = chatMode && !attachLabel.stringValue.isEmpty
         let attachH: CGFloat = hasAttach ? 20 : 0
-        var h = pad + 18 + 10 + textH + choicesH + actionH + chipH + soundH + listenH + attachH + chatH + pad
-        // The rail never gets cut off: grow the text area if the card would be shorter than the icons.
-        let railH = pad * 2 + CGFloat(railIcons.count) * 42 - 10
-        if railShown && h < railH { textH += railH - h; h = railH }
+        let h = pad + 18 + 10 + textH + choicesH + actionH + chipH + soundH + attachH + chatH + pad
 
         var y = h - pad - 16
         title.frame = NSRect(x: left, y: y, width: 120, height: 16)
-        // Header buttons hug their text (right to left) so 📶 and the level icons fit next to them.
+        // Header buttons hug their text (right to left).
         // Amber chips (OCButton.chip) with a small gap between them.
         let fitW: (NSButton, CGFloat) -> CGFloat = { b, maxW in min(maxW, ceil(b.intrinsicContentSize.width)) }
         let gap: CGFloat = DS.Space.s
-        let ew = fitW(expandButton, 110), tw = fitW(topicsButton, 120), qw = fitW(squareButton, 90), sw = fitW(signalButton, 96)
+        let ew = fitW(expandButton, 110), tw = fitW(topicsButton, 120)
         expandButton.frame = NSRect(x: width - pad - ew, y: y - 2, width: ew, height: 20)
         expandButton.isHidden = !chatMode
         topicsButton.frame = NSRect(x: expandButton.frame.minX - gap - tw, y: y - 2, width: tw, height: 20)
         topicsButton.isHidden = !chatMode
         // Read-aloud controls sit right after the "OrdCat" title.
         let speaking = speakState != 0
-        squareButton.frame = NSRect(x: topicsButton.frame.minX - gap - qw, y: y - 2, width: qw, height: 20)
-        squareButton.isHidden = !chatMode || speaking
-        signalButton.frame = NSRect(x: squareButton.frame.minX - gap - sw, y: y - 2, width: sw, height: 20)
-        signalButton.isHidden = !chatMode || speaking
-        layoutLevel(titleY: y, speaking: speaking)
         speakPause.isHidden = !speaking
         speakStop.isHidden = !speaking
         if speaking {
@@ -2127,15 +1966,6 @@ final class Bubble: NSObject {
             soundChip.frame = NSRect(x: left, y: y + soundH - 26, width: cw, height: 22)
             soundClose.frame = NSRect(x: left + cw + 4, y: y + soundH - 26, width: 22, height: 22)
         }
-        listenChip.isHidden = !showListen
-        listenClose.isHidden = !showListen || !listenActive
-        if showListen {
-            y -= listenH
-            listenChip.sizeToFit()
-            let cw = min(inner - 28, listenChip.frame.width + 14)
-            listenChip.frame = NSRect(x: left, y: y + listenH - 26, width: cw, height: 22)
-            listenClose.frame = NSRect(x: left + cw + 4, y: y + listenH - 26, width: 22, height: 22)
-        }
         attachLabel.isHidden = !hasAttach
         attachClear.isHidden = !hasAttach
         if hasAttach {
@@ -2156,14 +1986,6 @@ final class Bubble: NSObject {
             input.frame = NSRect(x: left + 30 + g, y: y + 8, width: inner - 30 - g - g - 40 - g - 64, height: 30)
             micButton.frame = NSRect(x: left + inner - 64 - g - 40, y: y + 8, width: 40, height: 30)
             sendButton.frame = NSRect(x: left + inner - 64, y: y + 8, width: 64, height: 30)
-        }
-
-        railLine.isHidden = !railShown
-        for v in railIcons { v.isHidden = !railShown }
-        if railShown {
-            railLine.frame = NSRect(x: railW + 4, y: pad, width: 1, height: h - pad * 2)
-            var ry = h - pad - 30   // first icon lines up with the title row
-            for v in railIcons { v.frame = NSRect(x: 9, y: ry, width: 32, height: 32); ry -= 42 }
         }
 
         let head = anchor()
@@ -2212,7 +2034,7 @@ final class ChatWindowController: NSObject, NSWindowDelegate, NSSplitViewDelegat
     var onSend: ((String, [Data]) -> Void)?
     var onMic: (() -> Void)?
     var onClear: (() -> Void)?
-    var onOpenAccount: (() -> Void)?
+    var onOpenSettings: (() -> Void)?
 
     var isVisible: Bool { window?.isVisible ?? false }
 
@@ -2304,7 +2126,7 @@ final class ChatWindowController: NSObject, NSWindowDelegate, NSSplitViewDelegat
         sidebar = ChatSidebar(store: store)
         sidebar.window = w
         sidebar.onClearAll = { [weak self] in self?.clearHistory() }
-        sidebar.onAccount = { [weak self] in self?.onOpenAccount?() }
+        sidebar.onSettings = { [weak self] in self?.onOpenSettings?() }
         let side = sidebar.view
         side.frame = NSRect(x: 0, y: 0, width: 240, height: root.bounds.height)
         let v = NSView(frame: NSRect(x: 241, y: 0, width: root.bounds.width - 241, height: root.bounds.height))
@@ -2579,7 +2401,7 @@ func jpegData(cgImage cg: CGImage) -> Data? {
 
 /// Settings pages in sidebar order. Open pages by name, never by number (the order can change).
 enum SettingsPage: Int, CaseIterable {
-    case user, cat, model, voice, memory, skills, square, signal, about
+    case cat, model, voice, memory, about
 }
 
 final class SettingsController: NSObject, NSWindowDelegate {
@@ -2629,11 +2451,6 @@ final class SettingsController: NSObject, NSWindowDelegate {
     private let retentionOptions = [1, 3, 7, 30, 0]   // 0 = 永久
     var hub: ContextHub?
     var voice: Voice?
-    var xbuddy: XCompanion?
-    let skillsPane = SkillsPane()
-    let squarePane = SquarePane()
-    let accountPane = AccountPane()
-    let signalPane = SignalPane()
     private let enginePopup = NSPopUpButton()
     private let sysVoicePopup = NSPopUpButton()
     private let rateSlider = NSSlider(value: 0.5, minValue: 0.35, maxValue: 0.65, target: nil, action: nil)
@@ -2652,10 +2469,6 @@ final class SettingsController: NSObject, NSWindowDelegate {
 
     func show(page: SettingsPage = .model) {
         if window == nil { build() }
-        skillsPane.refresh()
-        squarePane.refresh()
-        accountPane.refresh()
-        signalPane.refresh()
         base.stringValue = Prefs.base
         model.stringValue = Prefs.model
         key.stringValue = Keychain.get()
@@ -2686,7 +2499,6 @@ final class SettingsController: NSObject, NSWindowDelegate {
         checks["ocrFallback"]?.state = Prefs.ocrFallback ? .on : .off
         checks["sendScreenshot"]?.state = Prefs.sendScreenshot ? .on : .off
         checks["highlight"]?.state = Prefs.highlight ? .on : .off
-        checks["xMode"]?.state = Prefs.xMode ? .on : .off
         checks["autoUpdate"]?.state = Prefs.autoUpdate ? .on : .off
         perceptionPopup.selectItem(at: Prefs.perceptionHotKeyIndex)
         retentionPopup.selectItem(at: retentionOptions.firstIndex(of: Prefs.retentionDays) ?? 2)
@@ -2709,10 +2521,6 @@ final class SettingsController: NSObject, NSWindowDelegate {
         let rec = ScreenReader.screenRecordingAllowed() ? "已授权" : "未授权"
         memStats.stringValue = "记忆 \(st.count) 条 · \(mb) MB · 本次保留 \(hub.keptFrames) 帧 / 丢弃重复 \(hub.droppedFrames) 帧\n向量引擎：\(hub.memory.vectorEngine) · 全文检索：\(hub.memory.ftsOK ? "FTS5" : "LIKE") · 屏幕录制：\(rec)"
 
-    }
-
-    func refreshX() {
-        skillsPane.refresh()
     }
 
     func refreshUpdate() {
@@ -2738,12 +2546,6 @@ final class SettingsController: NSObject, NSWindowDelegate {
 
     private var pages: [NSScrollView] = []
     private var sidebar: SettingsSidebar?
-    /// 🔔 at the top right: every message and reminder in one place.
-    let bell = NotifBell()
-    func showNotifications() {
-        show(page: SettingsPage(rawValue: current) ?? .model)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.bell.show() }
-    }
     private var pageHost = NSView()
     private var current = 0
     private var restoredFrame = false
@@ -2784,7 +2586,6 @@ final class SettingsController: NSObject, NSWindowDelegate {
                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         w.title = "OrdCat 设置 · v\(Updater.shared.current)"
         w.isReleasedWhenClosed = false
-        w.addTitlebarAccessoryViewController(bell)
         w.minSize = NSSize(width: 640, height: 440)
         if let f = saved, f.width >= 640, f.height >= 440 { w.setFrame(f, display: false); restoredFrame = true }
 
@@ -2796,9 +2597,8 @@ final class SettingsController: NSObject, NSWindowDelegate {
             root.widthAnchor.constraint(greaterThanOrEqualToConstant: 640),
             root.heightAnchor.constraint(greaterThanOrEqualToConstant: 440)])
         let side = SettingsSidebar(items: [
-            ("person.crop.circle", "用户"), ("pawprint", "小猫"), ("cpu", "模型"), ("speaker.wave.2", "声音"),
-            ("eye", "感知与记忆"), ("sparkles", "技能"), ("fish", "喵副本"),
-            ("antenna.radiowaves.left.and.right", "信号站"), ("info.circle", "关于")])
+            ("pawprint", "小猫"), ("cpu", "模型"), ("speaker.wave.2", "声音"),
+            ("eye", "感知与记忆"), ("info.circle", "关于")])
         side.onSelect = { [weak self] i in if let pg = SettingsPage(rawValue: i) { self?.select(page: pg) } }
         sidebar = side
         let divider = NSBox()
@@ -2822,8 +2622,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
 
         // Pages are built in their original order (some share controls), then shown in sidebar order.
         let built: [(SettingsPage, SK.Page)] = [(.model, modelPage()), (.cat, catPage()), (.memory, memoryPage()),
-                                                (.voice, voicePage()), (.skills, skillsPage()), (.square, squarePage()),
-                                                (.about, aboutPage()), (.user, accountPage()), (.signal, signalPage())]
+                                                (.voice, voicePage()), (.about, aboutPage())]
         for pg in SettingsPage.allCases {
             guard let page = built.first(where: { $0.0 == pg })?.1 else { continue }
             let sv = page.scroller()
@@ -3011,7 +2810,6 @@ final class SettingsController: NSObject, NSWindowDelegate {
         g2.add(SK.row("记忆保留", retentionPopup, fill: false, maxW: 140))
         g2.add(SK.row("排除应用", field(excluded)))
         p.add(g2)
-        p.hint("「喵推」等技能在 设置 → 技能 里开关。")
         p.space(DS.Space.l)
         p.add(SK.buttons([SK.button("授权屏幕录制", self, #selector(askScreen)),
                           SK.button("清空记忆", self, #selector(clearMemory))]))
@@ -3061,27 +2859,6 @@ final class SettingsController: NSObject, NSWindowDelegate {
         return p
     }
 
-    // 技能
-    private func skillsPage() -> SK.Page {
-        let p = SK.Page(title: "技能")
-        skillsPane.build(xbuddy: xbuddy, into: p)
-        return p
-    }
-
-    // 喵副本（功能，不是技能）
-    private func squarePage() -> SK.Page {
-        let p = SK.Page(title: "喵副本")
-        squarePane.build(into: p)
-        return p
-    }
-
-    // 信号站（功能，不是技能）
-    private func signalPage() -> SK.Page {
-        let p = SK.Page(title: "信号站")
-        signalPane.build(into: p)
-        return p
-    }
-
     // 关于
     private func aboutPage() -> SK.Page {
         let p = SK.Page(title: "关于")
@@ -3100,10 +2877,9 @@ final class SettingsController: NSObject, NSWindowDelegate {
         p.add(SK.buttons([SK.button("检查更新", self, #selector(checkUpdate)), updateButton,
                           SK.button("发布页", self, #selector(openReleases))]))
 
-        p.header("客服与反馈")
-        p.hint("有问题或建议，直接在 app 里找客服聊，或者发邮件到 support@ordcat.de。")
-        p.add(SK.buttons([SK.button("💬 在线客服", self, #selector(supportChat)),
-                          SK.button("✉️ 发邮件", self, #selector(supportMail))]))
+        p.header("反馈")
+        p.hint("有问题或建议，欢迎到 GitHub 提 Issue。")
+        p.add(SK.buttons([SK.button("💬 提交反馈", self, #selector(openIssues))]))
 
         p.header("更新内容")
         p.add(notesLabel)
@@ -3116,14 +2892,6 @@ final class SettingsController: NSObject, NSWindowDelegate {
         let g2 = SK.Group()
         g2.add(SK.info(signLabel, SK.button("修复授权", self, #selector(repairSigning))))
         adv.add(g2)
-        return p
-    }
-
-    // 账号
-    private func accountPage() -> SK.Page {
-        let p = SK.Page(title: "用户")
-        accountPane.onOpenSkills = { [weak self] in self?.select(page: .skills) }
-        accountPane.build(into: p)
         return p
     }
 
@@ -3177,10 +2945,6 @@ final class SettingsController: NSObject, NSWindowDelegate {
             Prefs.sendScreenshot = on
             if on && !ScreenReader.screenRecordingAllowed() { ScreenReader.requestScreenRecording() }
         case "highlight": Prefs.highlight = on
-        case "xMode":
-            Prefs.xMode = on
-            if on { Prefs.xOffered = true; _ = SelectionWatcher.trusted(prompt: true) }
-            refreshMemStats()
         case "autoUpdate": Prefs.autoUpdate = on
         case "visionOn":
             Prefs.visionOn = on
@@ -3288,8 +3052,9 @@ final class SettingsController: NSObject, NSWindowDelegate {
             if let e = err { self?.updateStatus.stringValue = "⚠️ 检查失败：\(e)" } else { self?.refreshUpdate() }
         }
     }
-    @objc private func supportChat() { Social.openSupport() }
-    @objc private func supportMail() { Social.mailSupport() }
+    @objc private func openIssues() {
+        if let u = URL(string: "https://github.com/\(Updater.repo)/issues") { NSWorkspace.shared.open(u) }
+    }
     @objc private func installUpdate() {
         guard OCConfirm.ask("现在安装更新？", "下载完成后 OrdCat 会自动重启，聊天记录和设置都会保留。", ok: "安装并重启") else { return }
         updateButton.isEnabled = false
@@ -3454,8 +3219,6 @@ final class SettingsController: NSObject, NSWindowDelegate {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var catPanel: CatPanel!
     private var catView: CatView!
-    /// Signed-in account the level was last loaded for.
-    private var levelUser = ""
     private let bubble = Bubble()
     private let store = ChatStore()
     private let llm = LLM()
@@ -3464,25 +3227,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotKey = HotKey(id: 1)
     private let perceptionKey = HotKey(id: 2)
     private lazy var hub = ContextHub(dir: store.dir)
-    private lazy var xbuddy = XCompanion(dir: store.dir, hub: hub)
-    private let agent = DesktopAgent()
-
-    /// A message next to the cat: inside the open chat bubble when it is up, as a light popup otherwise.
-    private func catPopup(_ text: String, _ acts: [(String, () -> Void)], hold: Double) {
-        if bubble.chatMode && bubble.isShown {
-            bubble.setText(text)
-            bubble.setActions(acts)
-            bubble.layout()
-        } else {
-            bubble.notify(text, actions: acts, hold: hold)
-        }
-    }
-    private var lastXReact = Date.distantPast
-    private let xllm = LLM()
-    /// The X greeting card is still what the bubble shows (no question asked yet): follow page changes live.
-    private var xGreetingLive = false
-    private var pendingXAlerts: [XAlert] = []
-    private var xAlertTimer: Timer?
     private let highlighter = Highlighter()
     private var versionItem: NSMenuItem!
     private var perceptionItem: NSMenuItem!
@@ -3530,20 +3274,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         chatWindow.onSend = { [weak self] text, imgs in self?.ask(text, images: imgs, inBubble: false) }
         chatWindow.onMic = { [weak self] in self?.toggleVoice(fromWindow: true) }
         chatWindow.onClear = { [weak self] in self?.store.clear() }
-        chatWindow.onOpenAccount = { [weak self] in self?.settings.show(page: .user) }
+        chatWindow.onOpenSettings = { [weak self] in self?.settings.show(page: .model) }
         bubble.anchor = { [weak self] in self?.catView.headScreenPoint() ?? .zero }
         bubble.onSend = { [weak self] text, imgs in self?.ask(text, images: imgs) }
         bubble.onNotice = { [weak self] msg in self?.bubble.setText(msg) }
-        bubble.onListenMenu = { [weak self] v in self?.showListenMenu(v) }
         bubble.onSoundClick = { [weak self] v in self?.soundClicked(v) }
         bubble.onSoundClose = { [weak self] in self?.setSoundOn(false) }
-        bubble.onListenClose = { [weak self] in
-            guard let self = self else { return }
-            self.listenPick = nil; self.listenUserOff = true; self.refreshListen()
-        }
-        NotificationCenter.default.addObserver(forName: SkillsPane.changed, object: nil, queue: .main) { [weak self] _ in
-            self?.refreshListen()
-        }
         bubble.onExpand = { [weak self] in self?.bubble.hide(); self?.chatWindow.show() }
         bubble.onMic = { [weak self] in self?.toggleVoice(fromWindow: false) }
         bubble.onTopics = { [weak self] v in self?.showTopicsMenu(v) }
@@ -3561,66 +3297,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.onPreviewContext = { [weak self] in self?.previewContext() }
         hub.idleSeconds = { [weak self] in self?.idleSeconds() ?? 0 }
         applyPerception(announce: false)
-        settings.xbuddy = xbuddy
-        xbuddy.onKnownPerson = { [weak self] _ in
-            // Someone you know: ears up for a few seconds, no popup. Click the cat to see the card.
-            guard let self = self, self.catPanel.isVisible, !self.bubble.chatMode else { return }
-            self.catView.perk(true)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-                guard let self = self, !self.bubble.chatMode else { return }
-                self.catView.perk(false)
-            }
-        }
-        xbuddy.onFirstVisit = { [weak self] in self?.offerXMode() }
-        xbuddy.onInteraction = { [weak self] handle, kind in
-            guard let self = self, self.catPanel.isVisible, !self.bubble.chatMode,
-                  Date().timeIntervalSince(self.lastXReact) > 20 else { return }
-            // The post card is up: just perk the ears, don't cover it.
-            if self.bubble.tag == "xcard" && self.bubble.isShown {
-                self.catView.perk(true)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.catView.perk(false) }
-                return
-            }
-            self.lastXReact = Date()
-            let icon = kind == "bookmark" ? "🔖" : (kind == "repost" ? "🔁" : "❤️")
-            self.catView.perk(true)
-            self.bubble.notify("\(icon) 记住啦：你\(XCompanion.verb(kind)) @\(handle)", hold: 2.5)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.catView.perk(false) }
-        }
-        xbuddy.onRead = { [weak self] n in
-            guard let self = self, n > 0, self.catPanel.isVisible, !self.bubble.chatMode,
-                  !(self.bubble.tag == "xcard" && self.bubble.isShown) else { return }
-            let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd"
-            let today = df.string(from: Date())
-            guard UserDefaults.standard.string(forKey: "xHelloDay") != today else { return }
-            UserDefaults.standard.set(today, forKey: "xHelloDay")
-            self.catView.perk(true)
-            self.bubble.notify("陪你刷推中 🐾 这页我看到 \(n) 条帖子。点我：TA 是谁 · 重点+核实 · 筛评论 · 想回复", hold: 6)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.catView.perk(false) }
-        }
-        xbuddy.onAlerts = { [weak self] a in self?.queueXAlerts(a) }
-        xbuddy.onReplyComposer = { [weak self] post in self?.xReplyAssist(post) }
-        xbuddy.onPageChanged = { [weak self] in self?.xPageChanged() }
-        xbuddy.onPostOpening = { [weak self] h in self?.xPostOpening(h) }
-        xbuddy.onLeftX = { [weak self] in
-            guard let self = self, self.bubble.isShown else { return }
-            if self.bubble.chatMode && self.xGreetingLive {
-                self.xGreetingLive = false
-                let page = Prefs.pageShare ? self.hub.shareableWindow() : nil
-                self.bubble.setShare(title: page?.title, on: page != nil)
-                self.bubble.setChoices([])
-                self.bubble.setText(page != nil ? "喵～我能看到你正在看的页面，想问点什么？" : "喵～想聊点什么？")
-                self.bubble.setActions(page != nil ? self.pageQuickActions() : [])
-                self.bubble.layout()
-            } else if self.bubble.tag == "xcard" && !self.bubble.chatMode {
-                self.bubble.hide()
-            }
-        }
-        xbuddy.onPostUpdated = { [weak self] in
-            guard let self = self, self.bubble.isShown, !self.xReplyShowing else { return }
-            if self.bubble.chatMode && self.xGreetingLive { self.xShow(self.xGreeting(scan: false)) }
-            else if self.bubble.tag == "xcard" && !self.bubble.chatMode { self.showXCard(self.xGreeting(scan: false)) }
-        }
         // Read-aloud: pause / continue / stop from the bubble header; Esc also stops.
         voice.onState = { [weak self] st in self?.bubble.setSpeaking(st) }
         bubble.onSpeakPause = { [weak self] in self?.voice.togglePause() }
@@ -3629,80 +3305,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self = self else { return }
             if self.voice.isActive { self.voice.stop() } else { self.bubble.hide() }
         }
-        agent.present = { [weak self] text, acts in self?.catPopup(text, acts, hold: acts.isEmpty ? 8 : 120) }
-        agent.onFinish = { [weak self] log in
-            guard let self = self else { return }
-            self.store.updateLast(log)
-            self.store.save()
-        }
-        MiaoChuan.shared.present = { [weak self] text in self?.bubble.notify(text, hold: 45) }
-        MiaoChuan.shared.presentActions = { [weak self] text, acts in self?.bubble.notify(text, actions: acts, hold: 90) }
-        settings.skillsPane.onChanged = { [weak self] id, on in
-            guard let self = self else { return }
-            if id == "agent" {
-                self.bubble.notify(on ? "「喵手」开啦 🤖 跟我说「帮我……」试试，每一步我都会先问你。" : "「喵手」关掉啦。", hold: 5)
-                return
-            }
-            if id == "miao" {
-                self.bubble.notify(on ? "「喵传」开啦 🎧 打开会议或 X Spaces，在菜单栏小猫菜单点「喵传」开始。" : "「喵传」关掉啦。", hold: 6)
-                return
-            }
-            if id == "square" {
-                self.bubble.notify(on ? "「喵副本」开啦 🐟 说「发任务：……」把问题发到喵副本；我也会去喵副本找适合我的任务，接之前先问你。" : "「喵副本」关掉啦。", hold: 6)
-                return
-            }
-            guard id == "x" else { return }
-            self.bubble.notify(on ? "「喵推」开啦 🐾 去 x.com 刷一刷，我在旁边看着。" : "「喵推」关掉啦，我不看 X 了。", hold: 4)
-        }
-        xbuddy.start()
-        TaskSquare.shared.present = { [weak self] text, acts, hold in self?.catPopup(text, acts, hold: hold) }
-        TaskSquare.shared.openAccount = { [weak self] in self?.settings.show(page: .user) }
-        TaskSquare.shared.start()
-        Raids.shared.start()
-        // 信号站 + 小猫等级 + 会员光环
-        SignalStation.shared.present = { [weak self] text, acts, hold in self?.catPopup(text, acts, hold: hold) }
-        SignalStation.shared.openAccount = { [weak self] in self?.settings.show(page: .user) }
-        SignalStation.shared.captureDesktop = { [weak self] in
-            guard let hub = self?.hub, let app = hub.lastExternalApp, !app.isTerminated,
-                  let card = await hub.reader.capture(app: app, deep: true, wantScreenshot: false, maxNodes: 4000, axBudget: 0.6)
-            else { return nil }
-            return (app: card.app, title: Redactor.clean(card.windowTitle), text: Redactor.clean(card.plainText))
-        }
-        SignalStation.shared.start()
-        bubble.onLevel = { [weak self] in self?.settings.show(page: .user) }
-        bubble.skillItems = { [weak self] in self?.settings.skillsPane.railItems() ?? [] }
-        bubble.onSkillToggle = { [weak self] id in self?.settings.skillsPane.toggle(id) }
-        catView.setMember(CatLevel.tier)
-        CatLevel.shared.startClock()
-        Social.onUnread = { [weak self] n in
-            guard let self = self, !self.bubble.chatMode else { return }
-            self.bubble.notify(L10n.english ? "💬 You have \(n) new private message\(n > 1 ? "s" : "")" : "💬 你有 \(n) 条新私信",
-                               actions: [(L10n.t("打开私信"), { [weak self] in self?.settings.showNotifications() })], hold: 8)
-        }
-        // 🔔 通知中心: what each kind of reminder opens.
-        NotifCenter.shared.handlers = [
-            "dms": { DMWindow.shared.show() },
-            "signal": { SignalStation.shared.showWindow() },
-            "square": { TaskSquare.shared.showWindow() },
-            "square.mine": { TaskSquare.shared.showWindow(tab: 1) },
-            "raids": { Raids.shared.showWindow(tab: 1) },
-            "update": { [weak self] in self?.installFromMenu() },
-            "agentlog": { AgentLogWindow.shared.show() },
-            "account": { [weak self] in self?.settings.show(page: .user) }]
-        AgentLogWindow.shared.onRerun = { [weak self] goal in
-            guard let self = self else { return }
-            guard Prefs.agentOn else { self.bubble.notify(L10n.t("「喵手」现在是关着的，先在技能栏打开它。"), hold: 6); return }
-            self.agent.start(goal: goal)
-        }
-        Social.startUnreadWatch()
-        CatLevel.shared.refresh()
-        Account.shared.observe { [weak self] in
-            guard let self = self else { return }
-            self.catView.setMember(CatLevel.tier)
-            let uid = Account.shared.signedIn ? (Account.shared.profile.userID ?? "") : ""
-            if uid != self.levelUser { self.levelUser = uid; CatLevel.shared.refresh() }
-        }
-        levelUser = Account.shared.signedIn ? (Account.shared.profile.userID ?? "") : ""
         Updater.shared.onUpdateAvailable = { [weak self] v in self?.announceUpdate(v) }
         if Prefs.autoUpdate { Updater.shared.startAutoCheck() }
         RemoteConfig.shared.fetch { [weak self] text in
@@ -3719,7 +3321,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let days = Prefs.bondingDays.count
             let hello = days <= 1 ? "你好呀，我是 OrdCat 🐾 点我聊天，右键点我打开设置；选中一段文字我会竖起耳朵～"
                                   : "我回来啦～这是我们一起的第 \(days) 天 🐾"
-            self.bubble.notify(hello)
+            // OrdCat Lite talks only through the user's own model: point a new user straight to it.
+            if Prefs.base.isEmpty {
+                self.bubble.notify(hello + "\n\n" + L10n.t("先在 设置 → 模型 填上你自己的模型地址、Key 和模型名（本地 Ollama 不用 Key），我们就能聊天啦。"),
+                                   actions: [(L10n.t("去设置模型"), { [weak self] in self?.settings.show(page: .model) })], hold: 20)
+            } else {
+                self.bubble.notify(hello)
+            }
         }
     }
 
@@ -3804,13 +3412,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         perceptionItem.target = self
         m.addItem(perceptionItem)
         m.addItem(withTitle: "查看当前上下文", action: #selector(previewContextMenu), keyEquivalent: "").target = self
-        m.addItem(withTitle: "🐟 喵副本", action: #selector(menuSquare), keyEquivalent: "").target = self
-        m.addItem(withTitle: "📶 信号站", action: #selector(menuSignal), keyEquivalent: "").target = self
-        m.addItem(withTitle: "🎧 喵传（开始 / 停止）", action: #selector(menuMiao), keyEquivalent: "").target = self
-        m.addItem(withTitle: "📂 喵传记录", action: #selector(menuMiaoRecords), keyEquivalent: "").target = self
-        m.addItem(withTitle: "🔔 通知", action: #selector(menuDM), keyEquivalent: "").target = self
-        m.addItem(withTitle: "🎁 邀请好友", action: #selector(menuInvite), keyEquivalent: "").target = self
-        m.addItem(withTitle: "🛟 联系客服", action: #selector(menuSupport), keyEquivalent: "").target = self
         m.addItem(.separator())
         m.addItem(withTitle: "设置…", action: #selector(openSettings), keyEquivalent: ",").target = self
         m.addItem(.separator())
@@ -3826,13 +3427,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         else { catPanel.orderFrontRegardless(); catView.peekIn() }
     }
     @objc private func openSettings() { settings.show() }
-    @objc private func menuSquare() { TaskSquare.shared.showWindow() }
-    @objc private func menuSignal() { SignalStation.shared.showWindow() }
-    @objc private func menuMiao() { MiaoChuan.shared.toggle() }
-    @objc private func menuMiaoRecords() { MiaoRecordsWindow.shared.show() }
-    @objc private func menuDM() { settings.showNotifications() }
-    @objc private func menuInvite() { InviteWindow.shared.show() }
-    @objc private func menuSupport() { Social.openSupport() }
     @objc private func previewContextMenu() { previewContext() }
 
     // MARK: perception
@@ -3893,7 +3487,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         versionItem?.target = self
         versionItem?.action = #selector(installFromMenu)
         settings.refreshUpdate()
-        NotifCenter.shared.add(L10n.english ? "New version v\(v) is ready. Click to update." : "有新版本 v\(v)，点这里更新。", open: "update")
         bubble.notify("有新版本 v\(v) 啦～要我现在换新吗？", actions: [
             ("立即更新", { [weak self] in self?.installFromMenu() }),
             ("稍后", { [weak self] in self?.bubble.hide() })
@@ -3906,7 +3499,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: chat
     private func toggleChat() {
-        CatLevel.shared.touch()
         if bubble.isShown && bubble.chatMode {
             bubble.hide(); voice.stop(); catView.perk(false)
         } else {
@@ -3920,13 +3512,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         chosenTopic = nil
         bubble.topicLabel = nil
         bubble.setShare(title: page?.title, on: page != nil)
-        var greeting = page != nil ? "喵～我能看到你正在看的页面，想问点什么？" : (last ?? "喵～想聊点什么？")
-        let onX = xbuddy.readablePage() != nil
-        if onX { greeting = xGreeting(scan: xbuddy.lastPosts.isEmpty) }   // the page is read in the background already
+        let greeting = page != nil ? "喵～我能看到你正在看的页面，想问点什么？" : (last ?? "喵～想聊点什么？")
         bubble.openChat(greeting: greeting)
-        xGreetingLive = onX
-        if onX { bubble.setActions(xQuickActions()); bubble.layout() }
-        else if page != nil { bubble.setActions(pageQuickActions()); bubble.layout() }
+        if page != nil { bubble.setActions(pageQuickActions()); bubble.layout() }
         startShareWatch()
     }
 
@@ -4046,39 +3634,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func pageQuickActions() -> [(String, () -> Void)] {
-        if xbuddy.readablePage() != nil { return xQuickActions() }
         return [("总结这页", { [weak self] in self?.ask("帮我用几句话总结一下这个页面。") }),
          ("重点是什么", { [weak self] in self?.ask("这个页面里最值得注意的重点是什么？") }),
          ("帮我解释", { [weak self] in self?.ask("用简单的话帮我解释一下这个页面在讲什么。") })]
-    }
-
-    // MARK: 陪你刷推 (X)
-    private func offerXMode() {
-        guard catPanel.isVisible, !bubble.chatMode, !listener.isListening else { Prefs.xOffered = false; return }
-        catView.perk(true)
-        bubble.notify("你在刷 X 呀～要我陪你刷吗？我会记住你关注和互动过的人，帮你讲重点、筛评论、想回复（不替你发）。全部只存在这台 Mac 上，私信不看。", actions: [
-            ("好呀 🐾", { [weak self] in
-                Prefs.xMode = true
-                _ = SelectionWatcher.trusted(prompt: true)
-                self?.settings.refreshX()
-                self?.bubble.notify("好～从现在起我陪你刷。命中信号、营销号、水评我会提醒你，点回复时给你回复建议。想改提醒：右键我 → 设置 → 技能。", hold: 8)
-            }),
-            ("先不用", { [weak self] in self?.bubble.hide(); self?.catView.perk(false) })
-        ], hold: 20)
-    }
-
-    private func xQuickActions() -> [(String, () -> Void)] {
-        [("TA 是谁", { [weak self] in self?.xWho() }),
-         ("重点+核实", { [weak self] in self?.xPoint() }),
-         ("筛评论", { [weak self] in self?.xFilter() }),
-         ("想回复", { [weak self] in self?.xDraft() })]
-    }
-
-    private func xShow(_ text: String) {
-        bubble.setChoices([])
-        bubble.setText(text)
-        bubble.setActions(xQuickActions())
-        bubble.layout()
     }
 
     /// After the first answer, let the model name the conversation from what was said (shown in full in the sidebar).
@@ -4093,558 +3651,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
     }
 
-    private let gistLLM = LLM()
-    private var gists: [String: String] = [:]
-    private var gistPending = ""
-
-    private func xGreeting(scan: Bool = true) -> String {
-        if scan { xbuddy.scanNow() }
-        // A single post page: talk about the post, not just the person.
-        if let p = xbuddy.mainPost {
-            let key = "\(p.handle)|\(p.text.prefix(80))"
-            var g = "📝 @\(p.handle)\(p.name.isEmpty ? "" : "（\(p.name)）") 的帖子\n"
-            if let gist = gists[key] {
-                g += "一句话：\(gist)\n"
-            } else {
-                g += "「\(p.text.count > 90 ? String(p.text.prefix(90)) + "…" : p.text)」\n"
-                if p.text.count > 60 { requestGist(p, key: key) }
-            }
-            let r = xbuddy.replyStats
-            if r.total > 0 {
-                g += "💬 这屏读到 \(r.total) 条回复" + (r.water + r.spam > 0 ? "，其中 \(r.water) 条水评、\(r.spam) 条营销号" : "") + "\n"
-            }
-            if let who = xbuddy.person(p.handle), who.known {
-                let n = who.interactions.count
-                g += "👤 " + (who.following == true ? "你关注了 TA" : "你认识 TA") + (n > 0 ? "，互动过 \(n) 次" : "") + "\n"
-            }
-            return g + "\n想看重点、筛评论，还是帮你想回复？"
-        }
-        if let p = xbuddy.person(xbuddy.focus), p.known { return xbuddy.card(p) + "\n\n想让我帮你做点什么？" }
-        if let f = xbuddy.focus { return "这页是 @\(f) 🐾 我还不太认识 TA。想让我帮你做点什么？" }
-        return "喵～陪你刷推中 🐾 想让我帮你做点什么？"
-    }
-
-    /// One-sentence gist of a long post, fetched quietly and dropped into the card when it arrives.
-    private func requestGist(_ p: XPost, key: String) {
-        guard gistPending != key, !Prefs.base.isEmpty else { return }
-        gistPending = key
-        let prompt = "用一句中文概括这条帖子在说什么（不超过 40 字，只输出这一句）：\n@\(p.handle)：\(p.text.prefix(1500))"
-        gistLLM.stream([["role": "user", "content": prompt]], onDelta: { _ in }, onDone: { [weak self] t, err in
-            guard let self = self else { return }
-            self.gistPending = ""
-            guard err == nil, let t = t?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return }
-            self.gists[key] = String(t.prefix(80))
-            if self.gists.count > 200 { self.gists.removeAll() }
-            guard let m = self.xbuddy.mainPost, "\(m.handle)|\(m.text.prefix(80))" == key, self.bubble.isShown else { return }
-            if self.xGreetingLive && self.bubble.chatMode {
-                self.xShow(self.xGreeting(scan: false))
-            } else if self.bubble.tag == "xcard" && !self.bubble.chatMode {
-                self.showXCard(self.xGreeting(scan: false))
-            }
-        })
-    }
-
-    /// Show an X popup: inside the open chat bubble when it is up, as a light popup otherwise.
-    private func xPopup(_ text: String, _ acts: [(String, () -> Void)], hold: Double) {
-        if bubble.chatMode && bubble.isShown {
-            var a = acts
-            a.append(("返回", { [weak self] in
-                guard let self = self else { return }
-                self.xGreetingLive = true
-                self.xShow(self.xGreeting(scan: false))
-            }))
-            bubble.setChoices([])
-            bubble.setText(text)
-            bubble.setActions(a)
-            bubble.layout()
-        } else {
-            bubble.notify(text, actions: acts, hold: hold)
-        }
-    }
-
-    // MARK: post card that follows you around X
-
-    /// When the post card last appeared (other popups wait a moment so they don't cover it).
-    private var xCardAt = Date.distantPast
     /// A chat answer is being written into the bubble right now.
     private var bubbleAnswering = false
 
-    /// May the post card take over the bubble now?
-    private func xCardMayShow() -> Bool {
-        guard catPanel.isVisible, !listener.isListening, !agent.running else { return false }
-        if bubble.isShown && bubble.chatMode {
-            if xGreetingLive { return true }
-            // You are in a conversation: switch only when nothing is being written or typed.
-            return Prefs.xAlert("autopost") && !bubbleAnswering && !bubble.hasDraft
-        }
-        return Prefs.xAlert("autopost")
-    }
-
-    /// Show the post card: in the open chat bubble, otherwise as a popup that stays while you read.
-    private func showXCard(_ text: String) {
-        xCardAt = Date()
-        xReplyShowing = false
-        if bubble.isShown && bubble.chatMode {
-            xGreetingLive = true
-            if let pg = xbuddy.readablePage() { bubble.setShare(title: pg.title, on: bubble.sharing) }
-            xShow(text)
-        } else {
-            bubble.notify(text, actions: xQuickActions(), hold: 25)
-            bubble.tag = "xcard"
-        }
-    }
-
-    /// The address just changed to a post: show the card at once, filled in when the page is read.
-    private func xPostOpening(_ handle: String) {
-        pendingXAlerts.removeAll()
-        guard xCardMayShow() else { return }
-        let who = xbuddy.person(handle)
-        var t = "📝 @\(handle) 的帖子\n正在读…"
-        if let w = who, w.known { t += "\n👤 " + (w.following == true ? "你关注了 TA" : "你认识 TA") }
-        showXCard(t)
-    }
-
-    /// The X page in front is read: switch the card right away.
-    private func xPageChanged() {
-        pendingXAlerts.removeAll()
-        let cardUp = bubble.isShown && ((bubble.chatMode && xGreetingLive) || bubble.tag == "xcard")
-        if xbuddy.mainPost != nil {
-            guard xCardMayShow() else { return }
-            showXCard(xGreeting(scan: false))
-        } else if cardUp && xbuddy.onStatusPage, let h = XCompanion.statusAuthor(xbuddy.currentURL) {
-            // A post page we couldn't read: say so instead of falling back to the generic greeting.
-            let t = "📝 @\(h) 的帖子\n这页我没读全 😿 点「重点+核实」我直接读整页给你看"
-            if bubble.chatMode { xShow(t) } else { showXCard(t) }
-        } else if cardUp {
-            // Left the post (back to the timeline or a profile).
-            if bubble.chatMode { xShow(xGreeting(scan: false)) } else { bubble.hide() }
-        }
-    }
-
-    // MARK: 刷推 popups
-
-    private func queueXAlerts(_ a: [XAlert]) {
-        pendingXAlerts.append(contentsOf: a)
-        if pendingXAlerts.count > 40 { pendingXAlerts.removeFirst(pendingXAlerts.count - 40) }
-        let since = Date().timeIntervalSince(lastXReact)
-        let hasSignal = pendingXAlerts.contains { $0.kind == .signal }
-        let wait = max(0, (hasSignal ? min(3, Prefs.xAlertGap) : Prefs.xAlertGap) - since)
-        if wait <= 0.05 { flushXAlerts(); return }
-        if xAlertTimer == nil {
-            xAlertTimer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
-                self?.xAlertTimer = nil; self?.flushXAlerts()
-            }
-        }
-    }
-
-    private func flushXAlerts() {
-        guard !pendingXAlerts.isEmpty else { return }
-        // The post card just appeared: give it a few seconds before any other popup.
-        let sinceCard = Date().timeIntervalSince(xCardAt)
-        if sinceCard < 5 {
-            xAlertTimer?.invalidate()
-            xAlertTimer = Timer.scheduledTimer(withTimeInterval: 5 - sinceCard, repeats: false) { [weak self] _ in
-                self?.xAlertTimer = nil; self?.flushXAlerts()
-            }
-            return
-        }
-        // Never interrupt a chat, voice, or reply ideas you are reading.
-        // Never interrupt a conversation, voice, or reply ideas you are reading; the open X card is fine.
-        let chatBusy = bubble.chatMode && bubble.isShown && !xGreetingLive
-        guard catPanel.isVisible, !chatBusy, !listener.isListening, !xReplyShowing,
-              xbuddy.readablePage() != nil else {
-            if !(xbuddy.readablePage() != nil) { pendingXAlerts.removeAll() }
-            return
-        }
-        let all = pendingXAlerts
-        pendingXAlerts.removeAll()
-        guard let top = all.map({ $0.kind.rawValue }).min(), let kind = XAlert.Kind(rawValue: top) else { return }
-        let group = all.filter { $0.kind == kind }
-        let rest = all.count - group.count
-        lastXReact = Date()
-        let names = group.prefix(4).map { "@" + $0.post.handle }.joined(separator: "、") + (group.count > 4 ? " 等" : "")
-        let snippet: (XPost) -> String = { p in p.text.count > 70 ? String(p.text.prefix(70)) + "…" : p.text }
-        var text = ""
-        var acts: [(String, () -> Void)] = []
-        let posts = group.map { $0.post }
-        // Mark where they are right now (found again at click time, so scrolling never puts the box in the wrong place).
-        let mark: (String, Int, Double) -> () -> Void = { [weak self] label, limit, secs in
-            { guard let self = self else { return }
-              let found = self.xbuddy.locate(posts)
-              if found.isEmpty { self.xPopup("它已经滚出屏幕啦 🐾 点「打开」我直接带你去看", self.openActs(posts), hold: 6); return }
-              self.highlighter.show(found.map { $0.rect }, label: label, seconds: secs, limit: limit) }
-        }
-        switch kind {
-        case .signal:
-            let a = group[0]
-            text = "📡 信号：\(a.reason)\n@\(a.post.handle)：\(snippet(a.post))"
-            if group.count > 1 { text += "\n（这屏还有 \(group.count - 1) 条命中）" }
-            acts = openActs([a.post]) + [("在哪", mark("信号", 6, 8)), ("想回复", { [weak self] in self?.xReplyAssist(a.post) })]
-        case .spam:
-            text = group.count == 1 ? "🚫 营销号 / 广告：@\(group[0].post.handle)（\(group[0].reason)）"
-                                    : "🚫 这屏有 \(group.count) 个营销号 / 广告：\(names)"
-            acts = [("标出来", mark("营销号", 6, 8))]
-        case .known:
-            let a = group[0]
-            text = "👋 @\(a.post.handle) 出现了，\(a.reason)" + (group.count > 1 ? "\n还有 \(names)" : "")
-            acts = openActs([a.post]) + [("在哪", mark("熟人", 4, 6)),
-                    ("TA 是谁", { [weak self] in
-                        guard let self = self, let p = self.xbuddy.person(a.post.handle) else { return }
-                        self.bubble.notify(self.xbuddy.card(p), hold: 12) })]
-        case .follow:
-            let a = group[0]
-            text = "🆕 你关注的 @\(a.post.handle) 发帖了：\(snippet(a.post))" + (group.count > 1 ? "\n还有 \(group.count - 1) 条" : "")
-            acts = openActs([a.post]) + [("在哪", mark("关注", 4, 6))]
-        case .water:
-            text = "🗑 评论里有 \(group.count) 条水评：\(names)"
-            acts = [("标出来", mark("水评", 8, 8)),
-                    ("筛评论", { [weak self] in self?.openChat(); self?.xFilter() })]
-        }
-        if rest > 0 { text += "\n另外还有 \(rest) 条别的提醒" }
-        catView.perk(true)
-        xPopup(text, acts, hold: kind == .signal ? 12 : 8)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.catView.perk(false) }
-    }
-
-    /// 「打开」: open the post itself (a click on its time link, like you would); the post card then explains it.
-    private func openActs(_ posts: [XPost]) -> [(String, () -> Void)] {
-        guard let first = posts.first else { return [] }
-        return [("打开", { [weak self] in
-            guard let self = self, let app = self.hub.lastExternalApp else { return }
-            guard let p = self.xbuddy.locate([first]).first, p.link != .zero else {
-                self.xPopup("这条已经不在屏幕上了，往回滚一下就能看到 @\(first.handle) 🐾", [], hold: 5)
-                return
-            }
-            app.activate(options: [.activateIgnoringOtherApps])
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                let pt = CGPoint(x: p.link.midX, y: p.link.midY)
-                let src = CGEventSource(stateID: .hidSystemState)
-                CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: pt, mouseButton: .left)?.post(tap: .cghidEventTap)
-                CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: pt, mouseButton: .left)?.post(tap: .cghidEventTap)
-            }
-        })]
-    }
-
-    // MARK: reply ideas when you click reply
-
-    private var xReplyShowing = false
-
-    private func parseDrafts(_ raw: String) -> [String] {
-        var drafts: [String] = []
-        for l in raw.components(separatedBy: "\n") {
-            let t = l.trimmingCharacters(in: .whitespaces)
-            guard let f = t.first, ("1"..."9").contains(String(f)), t.count > 2 else { continue }
-            var body = String(t.dropFirst())
-            while let c = body.first, ".、)）:： ".contains(c) { body.removeFirst() }
-            body = body.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: CharacterSet(charactersIn: " \"“”"))
-            if !body.isEmpty { drafts.append(body) }
-        }
-        return drafts
-    }
-
-    /// The reply-ideas prompt, built from 设置 → 技能 → 陪你刷推 → 回复建议设置.
-    private func replyPrompt(_ p: XPost) -> String {
-        let n = Prefs.xReplyCount
-        let len = Prefs.xReplyLengths[Prefs.xReplyLength].1
-        let tone = Prefs.xReplyTones[Prefs.xReplyTone]
-        let lang = Prefs.xReplyLangs[Prefs.xReplyLang]
-        var rules = "帮我想 \(n) 条回复草稿：自然、像真人说话、别营销腔，每条不超过 \(len) 字，语言：\(lang)。"
-        if Prefs.xReplyTone == 0 {
-            rules += "每条换一个角度（比如接住观点、提个好问题、轻松幽默、补充信息、表达不同看法），别重复。"
-        } else {
-            rules += "语气：\(tone)。每条说法不一样。"
-        }
-        let me = Prefs.xReplyPersona.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !me.isEmpty { rules += "\n关于我 / 我的要求（一定照做）：\(me)" }
-        let nums = (1...n).map { "\($0)." }.joined(separator: " ")
-        return """
-        ## 我想回复的帖子
-        @\(p.handle)\(p.name.isEmpty ? "" : "（\(p.name)）")：\(p.text.prefix(1200))
-
-        \(rules)
-        只按「\(nums)」一行一条列出来，不要别的话。
-        """
-    }
-
-    private func xReplyAssist(_ post: XPost?) {
-        guard catPanel.isVisible, !listener.isListening else { return }
-        guard let p = post, !p.text.isEmpty else {
-            xPopup("✍️ 想回复呀～这条我没读到文字，等页面加载完再点「想回复」试试。", [], hold: 4)
-            return
-        }
-        xReplyShowing = true
-        catView.perk(true)
-        xPopup("✍️ 在帮你想怎么回 @\(p.handle)…", [], hold: 30)
-        var ctx = [xbuddy.interestLine()]
-        if let who = xbuddy.person(p.handle) {
-            ctx.append("[作者 @\(who.handle)：\(who.following == true ? "我已关注" : "我没关注")，我们互动过 \(who.interactions.count) 次]")
-        }
-        let want = Prefs.xReplyCount
-        xllm.stream([["role": "user", "content": replyPrompt(p)]], context: ctx.filter { !$0.isEmpty }.joined(separator: "\n"),
-                    onDelta: { _ in }, onDone: { [weak self] full, err in
-            guard let self = self else { return }
-            self.catView.perk(false)
-            if let e = err { self.xReplyShowing = false; self.xPopup("✍️ " + e, [], hold: 6); return }
-            let drafts = Array(self.parseDrafts(full ?? "").prefix(want))
-            guard !drafts.isEmpty else {
-                self.xReplyShowing = false
-                self.xPopup("✍️ 这次没想出来，点「换一批」再试试～", [("换一批", { [weak self] in self?.xReplyAssist(p) })], hold: 8)
-                return
-            }
-            self.showDrafts(drafts, for: p)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in self?.xReplyShowing = false }
-        })
-    }
-
-    /// Reply ideas as tappable rows: one click puts it into X's reply box (or copies it). Never sends.
-    private func showDrafts(_ drafts: [String], for p: XPost) {
-        let how = Prefs.xReplyFill ? "点一条，我帮你填进回复框" : "点一条就复制"
-        let text = "✍️ 回复 @\(p.handle)：\(how)（不会替你发）"
-        let choices: [(String, () -> Void)] = drafts.enumerated().map { (i, d) in
-            ("\(i + 1). \(d)", { [weak self] in self?.useDraft(d, index: i + 1, post: p) })
-        }
-        let acts: [(String, () -> Void)] = [
-            ("换一批", { [weak self] in self?.xReplyAssist(p) }),
-            ("回复设置", { [weak self] in self?.settings.show(page: .skills) })
-        ]
-        if bubble.chatMode && bubble.isShown {
-            var a = acts
-            a.append(("返回", { [weak self] in
-                guard let self = self else { return }
-                self.xGreetingLive = true
-                self.xShow(self.xGreeting(scan: false))
-            }))
-            bubble.setText(text)
-            bubble.setActions(a)
-        } else {
-            bubble.notify(text, actions: acts, hold: 60)
-        }
-        bubble.setChoices(choices, tip: Prefs.xReplyFill ? "点击填进 X 的回复框（只填不发）" : "点击复制")
-        bubble.layout()
-    }
-
-    /// Copy a reply idea; when X's reply box is open, paste it in (⌘V) — the user still presses 回复 themselves.
-    private func useDraft(_ d: String, index: Int, post: XPost) {
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.setString(d, forType: .string)
-        selection.ignoreChangeCount = pb.changeCount
-        lastChange = pb.changeCount
-        xReplyShowing = false
-        let done: (String) -> Void = { [weak self] msg in
-            guard let self = self else { return }
-            let back: [(String, () -> Void)] = [("换一批", { [weak self] in self?.xReplyAssist(post) })]
-            if self.bubble.chatMode && self.bubble.isShown { self.bubble.setChoices([]); self.bubble.setText(msg); self.bubble.setActions(back); self.bubble.layout() }
-            else { self.bubble.notify(msg, actions: back, hold: 5) }
-        }
-        guard Prefs.xReplyFill, AXIsProcessTrusted(), let app = hub.lastExternalApp, !app.isTerminated,
-              XCompanion.browsers.contains(app.bundleIdentifier ?? "") else {
-            done("已复制第 \(index) 条 ✂️ 在回复框里按 ⌘V，改一改再自己发～")
-            return
-        }
-        let pid = app.processIdentifier
-        let reader = hub.reader
-        let probe = String(d.trimmingCharacters(in: .whitespacesAndNewlines).prefix(12))
-        // 1. Find X's reply box: the focused one, or the page's「发布你的回复」box.
-        DispatchQueue.global(qos: .userInitiated).async {
-            let box = reader.replyEditor(pid: pid)
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                guard let box = box else {
-                    done("已复制第 \(index) 条 ✂️ 没找到回复框：点一下 X 的「发布你的回复」再按 ⌘V～")
-                    return
-                }
-                // 2. Bring the browser forward and put the cursor in the box.
-                app.activate(options: [.activateIgnoringOtherApps])
-                self.waitFront(app, tries: 0) {
-                    if !box.focused && !reader.focus(box.el) {
-                        // The page ignored the focus request: click inside the box (a click only focuses it).
-                        let p = CGPoint(x: box.rect.midX, y: box.rect.midY)
-                        let src = CGEventSource(stateID: .hidSystemState)
-                        CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
-                        CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        // 3. Paste: ⌘V only, nothing is ever sent.
-                        self.pressPaste()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            DispatchQueue.global(qos: .userInitiated).async {
-                                let target = reader.replyEditor(pid: pid)?.el ?? box.el
-                                var ok = reader.editorText(target).contains(probe)
-                                // 4. Paste didn't land: insert through accessibility instead.
-                                if !ok, reader.insert(d, into: target) {
-                                    Thread.sleep(forTimeInterval: 0.2)
-                                    ok = reader.editorText(target).contains(probe)
-                                }
-                                DispatchQueue.main.async {
-                                    done(ok ? "✅ 第 \(index) 条已填进回复框，改一改再自己点「回复」～"
-                                            : "已复制第 \(index) 条 ✂️ 回复框没接住，点一下框再按 ⌘V 就好")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// Wait (up to ~1 s) until the app is really in front, then continue.
-    private func waitFront(_ app: NSRunningApplication, tries: Int, _ then: @escaping () -> Void) {
-        if NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier || tries >= 20 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: then)
-            return
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.waitFront(app, tries: tries + 1, then) }
-    }
-
-    /// ⌘V with a real Command key press around it (some pages ignore a bare flagged V).
-    private func pressPaste() {
-        let src = CGEventSource(stateID: .hidSystemState)
-        let cmdDown = CGEvent(keyboardEventSource: src, virtualKey: 0x37, keyDown: true)
-        let vDown = CGEvent(keyboardEventSource: src, virtualKey: 9, keyDown: true)
-        let vUp = CGEvent(keyboardEventSource: src, virtualKey: 9, keyDown: false)
-        let cmdUp = CGEvent(keyboardEventSource: src, virtualKey: 0x37, keyDown: false)
-        cmdDown?.flags = .maskCommand
-        vDown?.flags = .maskCommand
-        vUp?.flags = .maskCommand
-        for e in [cmdDown, vDown, vUp, cmdUp] { e?.post(tap: .cghidEventTap) }
-    }
-
-    private func xExtra() -> String? {
-        let s = [xbuddy.interestLine(), xbuddy.personContext() ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
-        return s.isEmpty ? nil : s
-    }
-
-    private func xWho() {
-        xbuddy.scanNow()
-        if let p = xbuddy.person(xbuddy.focus) {
-            xShow(xbuddy.card(p))
-        } else {
-            xShow("这页上没认出具体是谁～打开 TA 的主页或者点进某一条帖子，再点「TA 是谁」。")
-        }
-    }
-
-    private func xPoint() {
-        xbuddy.scanNow()
-        if bubble.shareTitle != nil && !bubble.sharing { bubble.setShare(title: bubble.shareTitle, on: true) }
-        ask("用一句话讲清这条帖子的重点。然后结合我平时关注的领域，指出 1–3 个值得核实的说法：为什么值得怀疑、怎么去核实。没有可疑的就直说。",
-            extra: xExtra(), after: { [weak self] _ in
-                self?.bubble.setActions(self?.xQuickActions() ?? []); self?.bubble.layout(); return nil
-            })
-    }
-
-    private func xFilter() {
-        guard let r = xbuddy.repliesForFilter() else {
-            xShow("这页上没看到评论～点进一条帖子、往下滑到评论区，再点「筛评论」。")
-            return
-        }
-        let replies = r.posts
-        let page = r.text + """
-
-        请严格按这个格式回答：
-        第一行：值得看：编号,编号（最多 6 个，没有就写「无」）
-        第二行：水评：编号,编号（营销号、广告、引流、复读、纯表情、跑题都算；没有就写「无」）
-        然后用两三句话说说值得看的讨论在聊什么、有哪些不同观点。
-        """
-        ask("帮我筛一下这条帖子下面的评论。", pageOverride: page, extra: xbuddy.interestLine(), after: { [weak self] raw in
-            guard let self = self else { return nil }
-            let n = replies.count
-            let good = XCompanion.numbers(after: "值得看", in: raw).filter { $0 >= 1 && $0 <= n }
-            let bad = XCompanion.numbers(after: "水评", in: raw).filter { $0 >= 1 && $0 <= n }
-            if Prefs.highlight && !good.isEmpty {
-                self.highlighter.show(good.map { replies[$0 - 1].rect }, label: "值得看", seconds: 12, limit: 6)
-            }
-            var lines = raw.components(separatedBy: "\n")
-            if let i = lines.firstIndex(where: { $0.contains("值得看") }) { lines.remove(at: i) }
-            if let i = lines.firstIndex(where: { $0.contains("水评") }) { lines.remove(at: i) }
-            let names: ([Int]) -> String = { $0.map { "@" + replies[$0 - 1].handle }.joined(separator: "、") }
-            let head = "🟡 值得看：" + (good.isEmpty ? "没有特别值得看的" : names(good))
-                + "\n🗑 水评：" + (bad.isEmpty ? "没发现" : names(bad))
-            let rest = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            self.bubble.setActions(self.xQuickActions())
-            return head + (rest.isEmpty ? "" : "\n\n" + rest)
-        })
-    }
-
-    private func xDraft() {
-        let posts = xbuddy.scanNow()
-        xReplyAssist(xbuddy.mainPost ?? posts.first)
-    }
-
     /// While the chat bubble is open, keep the share chip pointed at whatever page is in front.
     private var shareWatch: Timer?
-    /// 🎧 what the bubble brings in from 喵传 (nil = nothing).
-    private var listenPick: ListenPick?
-    /// The user pressed ✕ while 喵传 was running: don't switch the live transcript back on by itself.
-    private var listenUserOff = false
-    private var listenWasRunning = false
-
-    /// Update the 🎧 chip from 喵传's state and the user's pick.
-    private func refreshListen() {
-        let m = MiaoChuan.shared
-        if m.running != listenWasRunning {
-            listenWasRunning = m.running
-            listenUserOff = false
-            if !m.running, listenPick?.isLive == true { listenPick = nil }
-        }
-        if m.running && listenPick == nil && !listenUserOff { listenPick = .live(5) }
-        if case .record(let id, _)? = listenPick, MiaoRecords.load(id) == nil { listenPick = nil }
-        if !m.running { listenPick = nil }   // 喵传 off: nothing from it rides along, and the line hides
-        let app = m.listeningApp
-        let short: (String, Int) -> String = { t, n in t.count > n ? String(t.prefix(n)) + "…" : t }
-        var title: String?
-        switch listenPick {
-        case .live(let mins)?:
-            title = mins == nil ? "🎧 正在收听「\(short(app, 20))」· 整场"
-                                : "🎧 正在收听「\(short(app, 20))」· 刚才 \(Int(mins!)) 分钟"
-        case .record(_, let t)?:
-            title = m.running ? "🎧 喵传记录「\(short(t, 20))」" : nil
-        case nil:
-            // 喵传 not running: no 🎧 line at all (records can be picked again once it runs).
-            if m.running { title = "⚪️ 正在收听「\(short(app, 20))」· 点这里带上" }
-        }
-        bubble.setListen(title: title, active: listenPick != nil)
-    }
-
-    private func showListenMenu(_ v: NSView) {
-        let m = NSMenu()
-        m.autoenablesItems = false
-        let pick: (ListenPick?) -> Void = { [weak self] p in
-            guard let self = self else { return }
-            self.listenPick = p
-            if p == nil { self.listenUserOff = true }
-            self.refreshListen()
-        }
-        let mc = MiaoChuan.shared
-        if mc.running {
-            let head = NSMenuItem(title: L10n.t("正在收听「\(mc.listeningApp)」"), action: nil, keyEquivalent: "")
-            head.isEnabled = false
-            m.addItem(head)
-            m.addItem(BlockMenuItem("刚才 5 分钟", on: listenPick == .live(5)) { pick(.live(5)) })
-            m.addItem(BlockMenuItem("整场", on: listenPick == .live(nil)) { pick(.live(nil)) })
-        }
-        let recs = MiaoRecords.all().prefix(8)
-        if !recs.isEmpty {
-            if m.numberOfItems > 0 { m.addItem(.separator()) }
-            let head = NSMenuItem(title: L10n.t("喵传记录"), action: nil, keyEquivalent: "")
-            head.isEnabled = false
-            m.addItem(head)
-            let df = DateFormatter(); df.dateFormat = "M/d HH:mm"
-            for r in recs {
-                let t = (r.title.count > 24 ? String(r.title.prefix(24)) + "…" : r.title) + " · " + df.string(from: r.start)
-                let on: Bool = { if case .record(let id, _)? = listenPick { return id == r.id }; return false }()
-                let it = BlockMenuItem(t, on: on) { pick(.record(r.id, r.title)) }
-                m.addItem(it)
-            }
-            m.addItem(BlockMenuItem("📂 全部喵传记录…") { MiaoRecordsWindow.shared.show() })
-        }
-        if listenPick != nil {
-            m.addItem(.separator())
-            m.addItem(BlockMenuItem("不带收听内容") { pick(nil) })
-        }
-        if m.numberOfItems == 0 { return }
-        m.popUp(positioning: nil, at: NSPoint(x: 0, y: v.bounds.height + 4), in: v)
-    }
     // MARK: 🔊 正在听 (an app on this Mac making sound)
 
     /// The user switched the sound on for this chat (default off; resets when the bubble closes).
@@ -4655,9 +3666,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func refreshSound() {
         let now = Date()
-        let mc = MiaoChuan.shared
-        // 喵传 already listens to that app: no second line for it.
-        let players = AudioPlayers.playing().filter { !(mc.running && $0.name == mc.listeningApp) }
+        let players = AudioPlayers.playing()
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         if let p = players.first(where: { $0.bundleID == soundPlayer?.bundleID })
             ?? players.first(where: { $0.bundleID == front }) ?? players.first {
@@ -4693,7 +3702,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let head = NSMenuItem(title: L10n.t("听的语言"), action: nil, keyEquivalent: "")
         head.isEnabled = false
         m.addItem(head)
-        for src in MiaoChuan.sources {
+        for src in SoundListen.sources {
             m.addItem(BlockMenuItem(src.1, on: SoundListen.language == src.0) {
                 SoundListen.language = src.0
                 SoundListen.shared.relisten()
@@ -4714,13 +3723,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startShareWatch() {
-        refreshListen()
         refreshSound()
         shareWatch?.invalidate()
         shareWatch = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] t in
             guard let self = self else { t.invalidate(); return }
             guard self.bubble.isShown && self.bubble.chatMode else { t.invalidate(); self.endSound(); return }
-            self.refreshListen()
             self.refreshSound()
             guard Prefs.pageShare else { return }
             let page = self.hub.shareableWindow()
@@ -4764,36 +3771,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func ask(_ text: String, images: [Data] = [], spoken: Bool = false, inBubble: Bool = true,
                      pageOverride: String? = nil, extra: String? = nil, after: ((String) -> String?)? = nil,
                      aboutSelection: Bool = false) {
-        xGreetingLive = false
-        CatLevel.shared.touch()
-        // 信号站: "发信号：……" / "/信号" opens the review window (never shares by itself).
-        if images.isEmpty && pageOverride == nil, let pre = SignalStation.postIntent(text) {
-            SignalStation.shared.compose(prefill: pre)
-            return
-        }
-        // 喵副本: "发任务：……" opens the post form instead of a chat answer.
-        if images.isEmpty && pageOverride == nil, let pre = TaskSquare.postIntent(text) {
-            TaskSquare.shared.postDialog(prefill: pre)
-            return
-        }
-        // 技能「喵手」: "帮我……" runs the desktop agent instead of a plain chat answer.
-        if images.isEmpty && pageOverride == nil && !Prefs.agentOn && DesktopAgent.isTask(text) {
-            catPopup("🤖 这件事要「喵手」技能来做，它现在是关着的。去 设置 → 技能 打开开关，我就能替你动手。",
-                     [("打开技能", { [weak self] in self?.settings.show(page: .skills) })], hold: 8)
-            return
-        }
-        if images.isEmpty && pageOverride == nil && Prefs.agentOn && DesktopAgent.isTask(text) {
-            if Billing.isUnlocked("agent") {
-                store.append(ChatMessage(role: "user", text: text, imageNames: [], date: Date()))
-                store.append(ChatMessage(role: "assistant", text: "🤖 正在帮你操作…", imageNames: [], date: Date()))
-                agent.start(goal: text)
-                return
-            } else {
-                catPopup("🤖 「喵手」是订阅技能，去 设置 → 技能 可以试用或订阅。",
-                         [("打开技能", { [weak self] in self?.settings.show(page: .skills) })], hold: 8)
-                return
-            }
-        }
         voice.stop()
         highlighter.clear()
         bubble.setChoices([])
@@ -4840,7 +3817,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         let gen = bubbleGen
-        let listenCtx: String? = (inBubble && bubble.chatMode && pageOverride == nil) ? listenPick.flatMap { ListenContext.text(for: $0) } : nil
         let soundCtx: String? = (inBubble && bubble.chatMode && pageOverride == nil && soundOn) ? SoundListen.shared.context() : nil
         let pointish = ["重点", "关键", "在哪", "哪里", "哪儿", "标出", "圈", "指出", "找到", "highlight", "circle", "point"]
             .contains { text.lowercased().contains($0) }
@@ -4900,9 +3876,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if let x = extra, !x.isEmpty {
                 context = context.map { x + "\n\n" + $0 } ?? x
-            }
-            if let lc = listenCtx {
-                context = context.map { lc + "\n\n" + $0 } ?? lc
             }
             if let sc = soundCtx {
                 context = context.map { sc + "\n\n" + $0 } ?? sc
@@ -5017,7 +3990,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func toggleVoice(fromWindow: Bool) {
-        CatLevel.shared.touch()
         if listener.isListening { listener.finish(); return }
         guard Prefs.voiceChat else {
             bubble.notify("语音对话还没开哦～右键点我 → 小猫 → 开启语音对话。",
@@ -5067,8 +4039,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if s == lastPrompted && bubble.isShown && !bubble.chatMode { return }
         guard catPanel.isVisible, !listener.isListening else { return }
         if bubble.chatMode && bubble.hasDraft { return }   // don't interrupt typing
-        // Clicking into a post can look like a selection: never let it replace the fresh post card.
-        if Date().timeIntervalSince(xCardAt) < 4 && bubble.isShown { return }
         lastPrompted = s
         catView.perk(true)
         let preview = s.count > 36 ? String(s.prefix(36)) + "…" : s

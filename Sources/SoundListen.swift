@@ -255,8 +255,27 @@ final class SoundListen: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .audio, sb.isValid, let req = request, let buf = MiaoChuan.pcm(sb) else { return }
+        guard type == .audio, sb.isValid, let req = request, let buf = SoundListen.pcm(sb) else { return }
         req.append(buf)
+    }
+
+    /// Languages the cat can listen for (locale id, Chinese name, English name).
+    static let sources: [(String, String, String)] = [
+        ("en-US", "英语", "English"), ("zh-CN", "中文（普通话）", "Chinese"), ("zh-TW", "中文（台湾）", "Chinese"),
+        ("ja-JP", "日语", "Japanese"), ("ko-KR", "韩语", "Korean"), ("de-DE", "德语", "German"),
+        ("fr-FR", "法语", "French"), ("es-ES", "西班牙语", "Spanish"), ("ru-RU", "俄语", "Russian")
+    ]
+
+    /// Copy a captured audio sample buffer into a PCM buffer for the speech recognizer.
+    static func pcm(_ sb: CMSampleBuffer) -> AVAudioPCMBuffer? {
+        guard let fd = CMSampleBufferGetFormatDescription(sb),
+              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(fd),
+              let fmt = AVAudioFormat(streamDescription: asbd) else { return nil }
+        let n = AVAudioFrameCount(CMSampleBufferGetNumSamples(sb))
+        guard n > 0, let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: n) else { return nil }
+        buf.frameLength = n
+        let st = CMSampleBufferCopyPCMDataIntoAudioBufferList(sb, at: 0, frameCount: Int32(n), into: buf.mutableAudioBufferList)
+        return st == noErr ? buf : nil
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {

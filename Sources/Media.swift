@@ -92,8 +92,6 @@ enum Cap {
         guard Prefs.visionOn else { return nil }
         let chatBase = clean(Prefs.base)
         if Prefs.visionPreset == 0 {
-            // OrdCat 托管 sees pictures itself (they go along with the chat message).
-            if chatBase == Account.hostedBase { return Endpoint(base: chatBase, model: "ordcat", key: "") }
             if !chatModelIsTextOnly { return chatBase.isEmpty ? nil : Endpoint(base: chatBase, model: Prefs.model, key: Keychain.get()) }
             // Text-only chat model: borrow the same provider's vision model when we know one.
             if let p = kVisionPresets.dropFirst().first(where: { !$0.base.isEmpty && URL(string: $0.base)?.host == URL(string: chatBase)?.host }) {

@@ -65,13 +65,12 @@ final class OCButton: DSHitButton {
     override var contentTintColor: NSColor? { get { super.contentTintColor } set { } }
 
     static let primaryTitles: Set<String> = [
-        "保存", "发布", "发布任务", "打开喵副本", "打开信号站", "发出信号", "提交答案", "立即更新",
-        "登录 / 注册", "✏️  发起新对话", "分享当前桌面"]
+        "保存", "立即更新", "✏️  发起新对话"]
 
     static func auto(_ t: String) -> OCStyle {
         let s = t.trimmingCharacters(in: .whitespaces)
         if primaryTitles.contains(s) { return .primary }
-        for k in ["清空", "删除", "退出登录", "注销", "放弃", "移除", "清除"] where s.contains(k) { return .danger }
+        for k in ["清空", "删除", "放弃", "移除", "清除"] where s.contains(k) { return .danger }
         if s == "取消" || s == "关闭" || s == "✕" { return .neutral }
         return .secondary
     }
@@ -178,7 +177,7 @@ final class OCButton: DSHitButton {
     }
 }
 
-/// Amber look for the app's segmented tabs (喵副本 / 信号站 windows).
+/// Amber look for the app's segmented tabs.
 func ocStyleTabs(_ s: NSSegmentedControl) {
     s.segmentStyle = .rounded
     s.selectedSegmentBezelColor = kAmber
