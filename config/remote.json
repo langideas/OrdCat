@@ -1,7 +1,67 @@
 {
   "systemPrompt": "",
   "announcement": {
-    "id": "2026-12-01-lite",
-    "text": "🐾 OrdCat 现在是 Lite 版：只用你自己的模型 API（设置 → 模型 填地址、Key 和模型名，本地 Ollama 不用 Key）。账号、会员和技能都去掉了，聊天记录和记忆都还在这台 Mac 上。"
+    "id": "2026-12-02-v0.2.69-full",
+    "text": "🎉 完整版 OrdCat 回来啦：用邮箱登录就能直接用内置模型，不用再填自己的 API Key。会员、技能、喵哨、喵分享、小猫提醒和语音模式都在。聊天记录和记忆还在这台 Mac 上。"
+  },
+  "billing": {
+    "enabled": false,
+    "trialDays": 7,
+    "skills": {
+      "x": {
+        "price": "€3/月",
+        "checkout": ""
+      },
+      "agent": {
+        "price": "€3/月",
+        "checkout": ""
+      },
+      "miao": {
+        "price": "€3/月",
+        "checkout": ""
+      }
+    },
+    "validate": "https://api.lemonsqueezy.com/v1/licenses/validate",
+    "fishPacks": [
+      {
+        "id": "5",
+        "eur": 5,
+        "fish": 500,
+        "priceId": ""
+      },
+      {
+        "id": "10",
+        "eur": 10,
+        "fish": 1050,
+        "priceId": ""
+      },
+      {
+        "id": "30",
+        "eur": 30,
+        "fish": 3300,
+        "priceId": ""
+      },
+      {
+        "id": "100",
+        "eur": 100,
+        "fish": 11500,
+        "priceId": ""
+      }
+    ],
+    "fishPrices": {
+      "pro.month": 990,
+      "pro.year": 9504,
+      "max.month": 5900,
+      "max.year": 56640,
+      "skill.month": 300,
+      "skill.month.pro": 240,
+      "credits": 300,
+      "creditsMessages": 1500,
+      "rewardCapPct": 30
+    }
+  },
+  "account": {
+    "supabaseURL": "https://edmfdczdadfaafwkhohj.supabase.co",
+    "anonKey": "sb_publishable_V6LYQ4cVZ6_fxaFE31Psxg_y6lb3uub"
   }
 }
