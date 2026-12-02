@@ -1,7 +1,7 @@
-name: Build OrdCat for macOS
+name: Build OrdCat for macOS (manual only)
+# 不再在 push 到 main 时自动打包发布：正式版由 OrdCat-Dev 打包后手动发布到这里的 Releases。
+# 推送 README / config/remote.json 不会再发布新版本。需要时可手动运行（会发布 v0.2.<run_number>，注意版本号）。
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
