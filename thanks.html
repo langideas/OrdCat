@@ -48,7 +48,8 @@
 <footer><a href="./"><span class="zh">首页</span><span class="en">Home</span></a><a href="pricing.html"><span class="zh">价格</span><span class="en">Pricing</span></a><a href="terms.html"><span class="zh">用户协议</span><span class="en">Terms</span></a><a href="widerruf.html"><span class="zh">撤回说明</span><span class="en">Withdrawal</span> · Widerrufsbelehrung</a><a href="impressum.html">Impressum</a><br><a class="kb" href="kuendigen.html">Verträge hier kündigen</a><a class="kb" href="widerruf.html#widerrufen">Vertrag widerrufen</a></footer>
 </div>
 <script>
-// Receipt for a Stripe Checkout Session. success_url = thanks.html?session_id=cs_…, cancel_url = …&cancelled=1.
+// Since 2026-12-09 Dried Fish is bought in the app with USDC (Solana) / USDT (Plasma, USDT0); there is no checkout page any more.
+// Without a session_id this page explains that. With ?session_id=cs_… it still shows the receipt of an earlier card payment (old email links).
 // Data from the Edge Function checkout-receipt (Supabase URL + publishable key from config/remote.json; the function needs no login).
 // ?demo=1[&state=paid|yearly|fish|processing|cancelled|invalid|updated] shows sample data, clearly marked, without any request.
 var FN = "https://edmfdczdadfaafwkhohj.supabase.co/functions/v1/checkout-receipt";
@@ -64,38 +65,42 @@ var T = {
     ok:'付款成功', okSub:'谢谢你！', proc:'付款处理中', procSub:'银行还在确认这笔付款（比如 SEPA 转账），到账后会自动开通，我们也会发邮件告诉你。',
     no:'订单未完成，没有扣款', noSub:'你在付款页面点了返回，或者付款页面已过期。这次没有扣任何钱。',
     bad:'没有找到这笔付款', badSub:'链接可能不完整或已失效。如果你确实付过款，请回到 OrdCat 查看会员或小鱼干，或者写信给 support@ordcat.de。',
-    upd:'方案已更新', updSub:'Stripe 已经保存了你的更改。回到 OrdCat 几秒后就能看到新方案。',
+    upd:'方案已更新', updSub:'你的更改已经保存。回到 OrdCat 几秒后就能看到新方案。',
     portal:'订阅设置已保存', portalSub:'回到 OrdCat，几秒后就能看到最新状态。',
     item:'商品', period:'计费周期', fish:'小鱼干', paid:'实付金额', vat:'增值税', vatIncl:'已含增值税（inkl. MwSt.）', date:'付款时间',
     pm:'付款方式', email:'邮箱', renew:'下次续费', ends:'结束日期', order:'订单号', inv:'发票号',
     month:'按月订阅 · 每月自动续费', year:'按年订阅 · 每年自动续费', once:'一次性付款', fishN:function(n){return n+' 条小鱼干（永久有效）'},
     yearly:function(y){return '原价 <s>'+y.r+'/年</s>（'+y.m+' × 12 个月），年付优惠 −'+y.d+'（约 8 折），实付 '+y.p+'/年。'},
     back:'回到 OrdCat', backHint:'切回 OrdCat 就好（⌘ + Tab，或点 Dock 里的小猫）。会员 / 小鱼干会在几秒内自动到账；没变的话在 设置 → 用户 点「刷新」。',
-    print:'打印 / 保存 PDF', rcpt:'Stripe 收据', invPdf:'发票 PDF', invPage:'查看发票',
-    again:'想继续付款？回到 OrdCat，在 设置 → 用户 → 会员 里重新点一次就行。付款页面只能从 App 里打开，这样付款才会绑定到你的账号。',
+    print:'打印 / 保存 PDF', rcpt:'付款收据', invPdf:'发票 PDF', invPage:'查看发票',
+    again:'现在小鱼干在 App 里用 USDC（Solana）或 USDT（Plasma）购买：设置 → 钱包 →「充值小鱼干」，再用小鱼干开通会员（按月或 12 个月）。',
     youPicked:'你刚才选的是', mailNote:'确认邮件（含合同内容和撤回说明）会发到你付款时填的邮箱。',
-    legal:'卖家：Axun Conor（OrdCat）· Hedemannstraße 74 · 78355 Hohenfels · 德国。取消订阅：设置 → 用户 → 管理订阅，或 <a href="kuendigen.html">Verträge hier kündigen</a>；撤回：<a href="widerruf.html">撤回说明</a>。',
+    legal:'卖家：Axun Conor（OrdCat）· Hedemannstraße 74 · 78355 Hohenfels · 德国。关闭会员自动续费：设置 → 钱包，或 <a href="kuendigen.html">Verträge hier kündigen</a>；撤回：<a href="widerruf.html">撤回说明</a>。',
+    crypto:'小鱼干在 App 里充值', cryptoSub:'OrdCat 不再使用网页付款页。小鱼干在 App 里用 USDC（Solana）或 USDT（Plasma）直接转到 OrdCat 的钱包购买，链上确认后自动到账，小猫会告诉你。',
+    cryptoNote:'这个页面现在只用来查看以前的付款收据。到账有问题，请写信给 support@ordcat.de 并附上交易哈希。',
     demo:'示例', err:'暂时读不到付款详情，请稍后刷新这一页。付款本身不受影响。', retry:'刷新'
   },
   en: {
     ok:'Payment successful', okSub:'Thank you!', proc:'Payment processing', procSub:'Your bank is still confirming this payment (for example a SEPA transfer). It switches on automatically once it arrives, and we\'ll email you.',
     no:'Order not completed', noSub:'You were not charged. You went back from the payment page, or the page expired.',
     bad:'We couldn\'t find this payment', badSub:'The link may be incomplete or expired. If you did pay, check your plan or Dried Fish in OrdCat, or email support@ordcat.de.',
-    upd:'Plan updated', updSub:'Stripe saved your change. Back in OrdCat, your new plan shows up within seconds.',
+    upd:'Plan updated', updSub:'Your change is saved. Back in OrdCat, your new plan shows up within seconds.',
     portal:'Subscription settings saved', portalSub:'Back in OrdCat, the latest status shows up within seconds.',
     item:'Item', period:'Billing', fish:'Dried Fish', paid:'Amount paid', vat:'VAT', vatIncl:'VAT included (inkl. MwSt.)', date:'Paid on',
     pm:'Payment method', email:'Email', renew:'Renews on', ends:'Ends on', order:'Order', inv:'Invoice',
     month:'Monthly · renews every month', year:'Yearly · renews every year', once:'One-time payment', fishN:function(n){return n+' Dried Fish (never expire)'},
     yearly:function(y){return 'Regular price <s>'+y.r+'/year</s> ('+y.m+' × 12 months), yearly discount −'+y.d+' (about 20% off), you pay '+y.p+'/year.'},
     back:'Back to OrdCat', backHint:'Just switch back to OrdCat (⌘ + Tab, or click the cat in the Dock). Your plan or Dried Fish arrives within seconds; if not, click Refresh in Settings → User.',
-    print:'Print / save as PDF', rcpt:'Stripe receipt', invPdf:'Invoice PDF', invPage:'View invoice',
-    again:'Want to finish paying? Go back to OrdCat and click the button again in Settings → User → Membership. The payment page opens from the app so the payment is tied to your account.',
+    print:'Print / save as PDF', rcpt:'Payment receipt', invPdf:'Invoice PDF', invPage:'View invoice',
+    again:'Dried Fish is now bought in the app with USDC (Solana) or USDT (Plasma): Settings → Wallet → “Top up Dried Fish”, then use the fish to become a Member (monthly or 12 months).',
     youPicked:'You picked', mailNote:'A confirmation email (with the contract details and withdrawal information) goes to the email you used at checkout.',
-    legal:'Seller: Axun Conor (OrdCat) · Hedemannstraße 74 · 78355 Hohenfels · Germany. Cancel: Settings → User → Manage subscription, or <a href="kuendigen.html">Verträge hier kündigen</a>. Withdrawal: <a href="widerruf.html">withdrawal information</a>.',
+    legal:'Seller: Axun Conor (OrdCat) · Hedemannstraße 74 · 78355 Hohenfels · Germany. Turn off membership auto-renewal: Settings → Wallet, or <a href="kuendigen.html">Verträge hier kündigen</a>. Withdrawal: <a href="widerruf.html">withdrawal information</a>.',
+    crypto:'Top up Dried Fish in the app', cryptoSub:'OrdCat no longer uses a web checkout. Dried Fish is bought in the app by sending USDC (Solana) or USDT (Plasma) straight to OrdCat\'s wallet; the fish arrive automatically once the transfer is confirmed on-chain, and the cat lets you know.',
+    cryptoNote:'This page now only shows receipts of earlier payments. If a top-up didn\'t arrive correctly, email support@ordcat.de with the transaction hash.',
     demo:'Sample', err:'We can\'t load the payment details right now. Please refresh this page in a moment. Your payment isn\'t affected.', retry:'Refresh'
   }
 };
-var ZHN = {pro:'Pro 会员', max:'Max 会员', topup:'加油包', x:'喵推 X Companion', agent:'喵手 Mac Agent', miao:'喵传 Live Subtitles', fish:'小鱼干'};
+var ZHN = {pro:'Pro 会员', max:'Max 会员', topup:'加油包', x:'喵刷 Scroll Buddy', agent:'喵手 Mac Agent', miao:'喵传 Live Subtitles', fish:'小鱼干'};
 var PLAN = {pro:{m:990,y:9500}, max:{m:5900,y:56600}};
 
 function L(){ return (window.ocLang && ocLang()==='en') ? 'en' : 'zh'; }
@@ -161,6 +166,10 @@ function render(){
   } else if(v.state==='updated' || v.state==='portal'){
     h += head('✓','',v.state==='updated'?x.upd:x.portal, v.state==='updated'?x.updSub:x.portalSub);
     h += '<div class="acts noprint">'+backBtn()+'</div><div class="backhint" id="backhint">'+esc(x.backHint)+'</div>';
+  } else if(v.state==='crypto'){
+    h += head('🐟','',x.crypto,x.cryptoSub);
+    h += '<p class="note">'+esc(x.cryptoNote)+'</p>';
+    h += '<div class="acts noprint">'+backBtn()+'<a class="btnx ghost" href="pricing.html">'+(L()==='zh'?'看看价格':'See pricing')+'</a></div><div class="backhint" id="backhint">'+esc(x.backHint)+'</div>';
   } else if(v.state==='error'){
     h += head('!','no',x.bad,x.err);
     h += '<div class="acts noprint"><button type="button" class="btnx" onclick="load()">'+esc(x.retry)+'</button>'+backBtn()+'</div><div class="backhint" id="backhint">'+esc(x.backHint)+'</div>';
@@ -187,6 +196,7 @@ function demo(){
   if(s==='processing') return {state:'processing',receipt:Object.assign({},base,{item:'fish',fish:500,amount_total:500,items:[{name:'OrdCat Dried Fish',interval:null}],payment_method:{type:'sepa_debit',brand:'SEPA',last4:'3000'},processing:true,invoice_pdf:null})};
   if(s==='cancelled') return {state:'open',receipt:{item:'max',currency:'eur',amount_total:56600,items:[{name:'OrdCat Max',interval:'year'}]}};
   if(s==='updated') return {state:'updated'};
+  if(s==='crypto') return {state:'crypto'};
   return {state:'invalid'};
 }
 
@@ -195,6 +205,7 @@ function load(){
   if(Q.get('updated')==='1'){ view={state:'updated'}; render(); return; }
   if(Q.get('portal')==='1'){ view={state:'portal'}; render(); return; }
   var valid=/^cs_(test_|live_)?[A-Za-z0-9]{10,200}$/.test(SID);
+  if(!SID){ view={state:'crypto'}; render(); return; }
   if(!valid){ view={state: CANCELLED ? 'cancelled' : 'invalid'}; render(); return; }
   fetch(FN+'?session_id='+encodeURIComponent(SID),{headers:{apikey:KEY}})
     .then(function(r){ return r.json().then(function(j){ return {s:r.status,j:j}; }); })

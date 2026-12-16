@@ -8,8 +8,8 @@
 <p class="date"><span class="zh">在此取消合同</span><span class="en">Cancel your contract</span></p>
 
 <div id="formWrap">
-<p>Hier können Sie Ihre OrdCat-Mitgliedschaft oder Ihre Skill-Abonnements kündigen – ohne Anmeldung. Nach dem Absenden erhalten Sie sofort eine Eingangsbestätigung auf dieser Seite und per E-Mail.<br>
-<span class="zh">在这里不用登录就能取消 OrdCat 会员或技能订阅。提交后，本页面会马上显示确认，并同时发确认邮件给你。</span><span class="en">Cancel your OrdCat plan or skill subscriptions here, no sign-in needed. After you submit, you get a confirmation right away on this page and by email.</span></p>
+<p>Hier können Sie Ihre OrdCat-Mitgliedschaft kündigen – ohne Anmeldung. Die automatische Verlängerung mit Trockenfisch wird ausgeschaltet; die Mitgliedschaft läuft bis zum Ende des laufenden Zeitraums. Nach dem Absenden erhalten Sie sofort eine Eingangsbestätigung auf dieser Seite und per E-Mail.<br>
+<span class="zh">在这里不用登录就能取消 OrdCat 会员：关闭用小鱼干的自动续费，会员用到当期结束。提交后，本页面会马上显示确认，并同时发确认邮件给你。</span><span class="en">Cancel your OrdCat membership here, no sign-in needed: auto-renewal with Dried Fish is turned off and the membership runs until the end of the current period. After you submit, you get a confirmation right away on this page and by email.</span></p>
 
 <form class="form" id="f" novalidate>
 <fieldset>
@@ -23,19 +23,14 @@
 </fieldset>
 
 <fieldset>
-<label class="lb" for="email">E-Mail-Adresse *<span class="sub">zur Identifizierung: die E-Mail-Adresse Ihres OrdCat-Kontos bzw. die beim Bezahlen angegebene. An diese Adresse senden wir die Bestätigung.<br><span class="zh">用来识别你：OrdCat 账号邮箱或付款时填的邮箱。确认邮件会发到这个邮箱。</span><span class="en">To identify you: the email of your OrdCat account or the one used at checkout. We send the confirmation here.</span></span></label>
+<label class="lb" for="email">E-Mail-Adresse *<span class="sub">zur Identifizierung: die E-Mail-Adresse Ihres OrdCat-Kontos. An diese Adresse senden wir die Bestätigung.<br><span class="zh">用来识别你：OrdCat 账号邮箱。确认邮件会发到这个邮箱。</span><span class="en">To identify you: the email of your OrdCat account. We send the confirmation here.</span></span></label>
 <input type="email" id="email" name="email" autocomplete="email" maxlength="254" required>
 </fieldset>
 
 <fieldset>
 <label class="lb" for="contract">Vertrag *<span class="sub"><span class="zh">要取消的合同</span><span class="en">Contract to cancel</span></span></label>
 <select id="contract" name="contract" required>
-<option value="pro">Pro (Mitgliedschaft)</option>
-<option value="max">Max (Mitgliedschaft)</option>
-<option value="x">X Companion (Skill)</option>
-<option value="agent">Mac Agent (Skill)</option>
-<option value="miao">Live Subtitles (Skill)</option>
-<option value="all" selected>Alle Verträge</option>
+<option value="all" selected>Mitgliedschaft „Mitglied“ (alle Verträge)</option>
 </select>
 </fieldset>
 
@@ -99,7 +94,7 @@ function ocTurnstile(boxId, btnId, errId, onToken){
 }
 // Supabase URL from config/remote.json (account.supabaseURL) + /functions/v1/cancel-contract. No key needed (--no-verify-jwt).
 var FN = "https://edmfdczdadfaafwkhohj.supabase.co/functions/v1/cancel-contract";
-var NAMES = {pro:"Pro (Mitgliedschaft)",max:"Max (Mitgliedschaft)",x:"X Companion (Skill)",agent:"Mac Agent (Skill)",miao:"Live Subtitles (Skill)",all:"Alle Verträge"};
+var NAMES = {all:"Mitgliedschaft „Mitglied“ (alle Verträge)"};
 var f = document.getElementById('f'), $ = function(id){return document.getElementById(id)};
 var TS = ocTurnstile('ts','go','fe');
 window.ocTsReady = TS.render; window.ocTsLoadFail = function(){ TS.fail('load'); };
@@ -146,11 +141,35 @@ function send(){
 function done(d,r){
   last={d:d,r:r};
   $('okt').innerHTML=rows(d,r).map(function(x){return '<tr><th>'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>'}).join('');
-  $('okmail').innerHTML = r.email_sent
-    ? 'Eine Bestätigung haben wir an <b>'+esc(d.email)+'</b> gesendet; darin steht auch, zu welchem Datum Ihr Vertrag endet.<br><span class="zh">确认邮件已发到 '+esc(d.email)+'，里面写着合同结束的日期。</span><span class="en">We sent a confirmation to '+esc(d.email)+', including the date your contract ends.</span>'
-    : 'Ihre Kündigung ist eingegangen. Bitte speichern oder drucken Sie diese Bestätigung; das Vertragsende teilen wir Ihnen per E-Mail mit.<br><span class="zh">取消申请已收到。请保存或打印这页确认；合同结束日期我们会通过邮件告诉你。</span><span class="en">Your cancellation has been received. Please save or print this confirmation; we will email you the end date.</span>';
+  if(r.confirm_required){
+    $('okmail').innerHTML = 'Ihre Kündigung ist eingegangen. <b>Bitte bestätigen Sie sie über den Link in der E-Mail an '+esc(d.email)+'</b> (48 Stunden gültig); erst dann wird die automatische Verlängerung beendet. So kann niemand fremde Verträge kündigen.<br><span class="zh">取消申请已收到。<b>请点击发到 '+esc(d.email)+' 的邮件里的确认链接</b>（48 小时内有效），确认后才会关闭自动续费。这样别人没法替你取消。</span><span class="en">Your cancellation has been received. <b>Please confirm it with the link in the email to '+esc(d.email)+'</b> (valid for 48 hours); auto-renewal is switched off only then. This way nobody else can cancel your contract.</span>';
+  } else {
+    $('okmail').innerHTML = r.email_sent
+      ? 'Eine Bestätigung haben wir an <b>'+esc(d.email)+'</b> gesendet; darin steht auch, zu welchem Datum Ihr Vertrag endet.<br><span class="zh">确认邮件已发到 '+esc(d.email)+'，里面写着合同结束的日期。</span><span class="en">We sent a confirmation to '+esc(d.email)+', including the date your contract ends.</span>'
+      : 'Ihre Kündigung ist eingegangen. Bitte speichern oder drucken Sie diese Bestätigung; das Vertragsende teilen wir Ihnen per E-Mail mit.<br><span class="zh">取消申请已收到。请保存或打印这页确认；合同结束日期我们会通过邮件告诉你。</span><span class="en">Your cancellation has been received. Please save or print this confirmation; we will email you the end date.</span>';
+  }
   $('formWrap').classList.add('hidden'); $('ok').classList.remove('hidden'); window.scrollTo(0,0);
 }
+// Link from the confirmation e-mail: kuendigen.html?confirm=<id>.<token> → the cancellation takes effect now.
+(function(){
+  var m=/[?&]confirm=([0-9a-fA-F-]{36})\.([A-Za-z0-9_-]{32,100})/.exec(location.search); if(!m) return;
+  try{ history.replaceState(null,'',location.pathname); }catch(_){}
+  $('formWrap').classList.add('hidden');
+  fetch(FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'confirm',id:m[1],token:m[2]})})
+  .then(function(r){ return r.json().then(function(j){ return {s:r.status,j:j}; }); })
+  .then(function(x){
+    if(!x.j || !x.j.ok){
+      $('fail').querySelector('p').innerHTML = x.s===410
+        ? 'Dieser Bestätigungslink ist abgelaufen. Bitte senden Sie die Kündigung erneut.<br><span class="zh">确认链接已过期，请重新提交取消申请。</span><span class="en">This confirmation link has expired. Please submit the cancellation again.</span>'
+        : 'Dieser Bestätigungslink ist ungültig. Bitte senden Sie die Kündigung erneut oder schreiben Sie an support@ordcat.de.<br><span class="zh">确认链接无效。请重新提交，或者发邮件到 support@ordcat.de。</span><span class="en">This confirmation link is not valid. Please submit again or write to support@ordcat.de.</span>';
+      $('fail').classList.remove('hidden'); return;
+    }
+    var s=x.j.summary||{}, at=new Date(x.j.received_at); x.j.received_berlin_de=fmt(at,'Europe/Berlin'); x.j.received_utc_de=fmt(at,'UTC');
+    var d={kind:s.kind,reason:s.reason||'',email:s.email,contract:s.contract,date:s.date};
+    x.j.confirm_required=false; x.j.email_sent = x.j.email_sent || x.j.already;
+    done(d,x.j);
+  }).catch(function(){ $('formWrap').classList.remove('hidden'); });
+})();
 function failed(d){
   var now=new Date(), txt='Kündigung\n\n'+rows(d).map(function(x){return x[0]+': '+x[1]}).join('\n')+'\nDatum: '+fmt(now,'Europe/Berlin')+'\n';
   $('failtext').textContent=txt;

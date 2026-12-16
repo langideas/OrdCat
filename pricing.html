@@ -4,19 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>价格 · OrdCat</title>
-<meta name="description" content="OrdCat 本身免费，用你自己的模型不花一分钱。想省掉配置，可以开通 Pro 或Max，用 OrdCat 托管的模型。">
+<meta name="description" content="OrdCat 免费版每月有一小份托管额度。一个「会员」：每月 990 条小鱼干，或 12 个月 9,504 条，约 $3 / 月的模型用量，包含全部技能。小鱼干用 USDC（Solana）或 USDT（Plasma）购买。">
 <link rel="icon" href="logo.svg" type="image/svg+xml"><link rel="icon" href="favicon.png" sizes="64x64">
 <link rel="apple-touch-icon" href="icon.png">
 <meta property="og:title" content="OrdCat · Pricing">
 <meta property="og:image" content="https://ordcat.de/logo-1024.png">
-<script>window.OC_I18N={__title:"Pricing · OrdCat",__desc:"OrdCat is free with your own model. Pro and Max add OrdCat's hosted models, so there's nothing to set up."}</script>
+<script>window.OC_I18N={__title:"Pricing · OrdCat",__desc:"OrdCat Free includes a small monthly hosted-model quota. One Member plan: 990 Dried Fish a month or 9,504 for 12 months, about $3 of model usage a month, every skill included. Buy Dried Fish with USDC (Solana) or USDT (Plasma)."}</script>
 <script src="theme.js"></script>
 <style>
 @font-face{font-family:Fredoka;src:url(fredoka.woff2) format("woff2");font-weight:300 700;font-display:swap}
-:root,[data-theme=dark]{--bg:#0d0e14;--card:#161822;--line:#262938;--fg:#eceef5;--mute:#9aa0b4;--amber:#f5b53d;--coral:#ff8061;--ink:#1a1405;--shadow:rgba(0,0,0,.45)}
-[data-theme=light]{--bg:#f6f5f2;--card:#ffffff;--line:#e6e3dc;--fg:#18181c;--mute:#5f6270;--amber:#f0a92a;--coral:#f0704f;--ink:#2a1d02;--shadow:rgba(30,25,10,.12)}
+:root,[data-theme=dark]{--bg:#12131b;--card:rgba(30,30,34,.72);--card2:rgba(42,42,46,.7);--line:rgba(255,255,255,.10);--fg:#ececf1;--mute:#a0a0aa;--amber:#fdc156;--amber2:#ffb547;--amberbg:rgba(253,193,86,.13);--amberbd:rgba(253,193,86,.38);--green:#30d158;--ink:#1a1a1a;--shadow:rgba(0,0,0,.45);
+ --glowA:rgba(58,63,107,.55);--glowB:rgba(90,53,80,.45)}
+[data-theme=light]{--bg:#f6f5f2;--card:rgba(255,255,255,.82);--card2:rgba(255,255,255,.9);--line:rgba(30,25,10,.10);--fg:#18181c;--mute:#5f6270;--amber:#e9a420;--amber2:#f0a92a;--amberbg:rgba(233,164,32,.12);--amberbd:rgba(233,164,32,.45);--green:#1f9d45;--ink:#2a1d02;--shadow:rgba(30,25,10,.12);
+ --glowA:rgba(150,160,230,.25);--glowB:rgba(240,170,200,.22)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+body{margin:0;background:radial-gradient(1000px 680px at 6% -120px,var(--glowA),transparent 70%) no-repeat,radial-gradient(900px 700px at 102% 640px,var(--glowB),transparent 70%) no-repeat,var(--bg);color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
 a{color:inherit}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
 nav{display:flex;align-items:center;justify-content:space-between;height:72px}
@@ -26,66 +28,78 @@ nav{display:flex;align-items:center;justify-content:space-between;height:72px}
 nav .links{display:flex;align-items:center}
 nav .links a{color:var(--mute);text-decoration:none;margin-left:22px;font-size:14px}
 nav .links a:hover,nav .links a.on{color:var(--fg)}
-.tg{margin-left:14px;height:32px;min-width:38px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 13px/30px -apple-system,sans-serif;cursor:pointer}
+.tg{margin-left:14px;height:32px;min-width:38px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 13px/30px -apple-system,sans-serif;cursor:pointer;backdrop-filter:blur(18px)}
 .tg:hover{border-color:var(--amber)}
+.glass{background:var(--card);border:1px solid var(--line);backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);box-shadow:0 20px 50px var(--shadow)}
 header{text-align:center;padding:40px 0 10px}
 h1{font-size:44px;line-height:1.2;margin:0 0 12px;letter-spacing:-.4px}
-.lead{color:var(--mute);font-size:17px;margin:0 auto;max-width:620px}
-.cycle{display:inline-flex;margin:30px auto 0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px}
-.cycle button{border:0;background:transparent;color:var(--mute);font:600 14px -apple-system,sans-serif;padding:9px 18px;border-radius:10px;cursor:pointer}
-.cycle button.on{background:var(--amber);color:var(--ink)}
-.cycle .save{font-size:12px;margin-left:6px;opacity:.85}
-.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:34px 0 18px;align-items:stretch}
-.plan{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:28px 26px;display:flex;flex-direction:column;position:relative}
-.plan.pro{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber),0 24px 60px var(--shadow)}
-.plan.max{border:1px solid transparent;background:linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(135deg,var(--coral),var(--amber)) border-box;box-shadow:0 24px 60px var(--shadow)}
+h1 em{font-style:normal;color:var(--amber)}
+.lead{color:var(--mute);font-size:17px;margin:0 auto;max-width:640px}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:22px 0 0}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:var(--amber);background:var(--amberbg);border:1px solid var(--amberbd);border-radius:999px;padding:3px 12px;white-space:nowrap}
+.chip.n{color:var(--mute);background:var(--card2);border-color:var(--line);font-weight:500}
+.plans{display:grid;grid-template-columns:1fr 1.08fr 1fr;gap:18px;margin:38px 0 18px;align-items:stretch}
+.plan{border-radius:24px;padding:28px 26px;display:flex;flex-direction:column;position:relative}
+.plan.mem{border:1.5px solid var(--amber);box-shadow:0 0 0 4px var(--amberbg),0 24px 60px var(--shadow)}
 .pick{position:absolute;top:-13px;left:50%;transform:translateX(-50%);background:var(--amber);color:var(--ink);font-size:12px;font-weight:700;padding:3px 12px;border-radius:999px;white-space:nowrap}
-.tag{font:800 11px/1 -apple-system,sans-serif;letter-spacing:.6px;padding:4px 8px;border-radius:999px}
-.tag.pro{color:#b06e14;border:1px solid var(--amber);background:rgba(245,181,61,.14)}
-[data-theme=dark] .tag.pro{color:var(--amber)}
-.tag.max{color:#45291a;background:linear-gradient(90deg,var(--coral),var(--amber))}
-.price{margin:16px 0 2px;font-size:40px;font-weight:700;letter-spacing:-.5px}
-.price small{font-size:15px;font-weight:500;color:var(--mute);margin-left:4px}
+.name{font-size:28px;font-weight:700;letter-spacing:-.3px;display:flex;align-items:center;gap:10px}
+.tag{font:700 12px/1 -apple-system,sans-serif;padding:4px 9px;border-radius:999px}
+.tag.ok{color:var(--green);background:rgba(48,209,88,.14);border:1px solid rgba(48,209,88,.35)}
+.sub{color:var(--fg);opacity:.82;font-size:15px;margin-top:6px;min-height:50px}
+.price{margin:14px 0 2px;font-size:40px;font-weight:700;letter-spacing:-.5px;line-height:1.2}
+.price small{font-size:15px;font-weight:500;color:var(--mute);margin-left:4px;letter-spacing:0}
 .per{color:var(--mute);font-size:13.5px;min-height:22px}
-.plan ul{list-style:none;padding:0;margin:18px 0 22px;flex:1}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;background:var(--amber);color:var(--ink);font-weight:700;padding:12px 20px;border-radius:999px;text-decoration:none;font-size:15.5px;margin:16px 0 4px;transition:transform .15s}
+.btn:hover{transform:translateY(-1px)}
+.btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);font-weight:600}
+.inc{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--fg);padding:16px 0 12px;border-bottom:1px solid var(--line)}
+.inc svg{color:var(--amber)}
+.plan ul{list-style:none;padding:0;margin:10px 0 18px;flex:1}
 .plan li{color:var(--mute);font-size:14.5px;padding:6px 0 6px 26px;position:relative}
 .plan li b{color:var(--fg);font-weight:600}
 .plan li:before{content:"";position:absolute;left:2px;top:13px;width:12px;height:7px;border-left:2px solid var(--amber);border-bottom:2px solid var(--amber);transform:rotate(-45deg)}
-.plan.max li:before{border-color:var(--coral)}
-.btn{display:block;text-align:center;background:var(--amber);color:var(--ink);font-weight:700;padding:13px 20px;border-radius:14px;text-decoration:none;font-size:15.5px}
-.btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);font-weight:600}
-.plan.max .btn{background:linear-gradient(90deg,var(--coral),var(--amber));color:#2b1608}
-.note{color:var(--mute);font-size:13px;text-align:center;margin:0 0 50px}
+.foot{color:var(--mute);font-size:12.5px;border-top:1px dashed var(--line);padding-top:12px}
+.bar{height:8px;border-radius:999px;background:var(--line);overflow:hidden;margin:12px 0 4px}
+.bar i{display:block;height:100%;width:63%;border-radius:999px;background:linear-gradient(90deg,var(--amber2),var(--amber))}
+.barl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.coin{display:flex;align-items:center;gap:12px;border-radius:16px;padding:10px 14px;margin:8px 0;background:var(--card2);border:1px solid var(--line)}
+.coin .ic{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#fff;font:800 15px/1 -apple-system,sans-serif;flex:none}
+.coin .t{font-weight:700;font-size:15px;color:var(--fg)}
+.coin .t span{font-weight:500;font-size:12px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:6px}
+.coin .d{font-size:12.5px;color:var(--mute);line-height:1.4}
+.warn{font-size:13px;color:var(--mute);margin:10px 0 0}
+.note{color:var(--mute);font-size:13px;text-align:center;margin:0 auto 50px;max-width:860px}
 section{padding:30px 0}
 h2{font-size:28px;margin:0 0 8px}
-.sub{color:var(--mute);margin:0 0 24px}
+.sec-sub{color:var(--mute);margin:0 0 24px}
 .extras{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
-.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px}
-.box b{display:block;font-size:17px;margin-bottom:4px}
+.box{border-radius:20px;padding:22px 24px}
+.box b.h{display:block;font-size:17px;margin-bottom:4px}
 .box p{margin:0;color:var(--mute);font-size:14.5px}
-.box .big{font-size:26px;font-weight:700;color:var(--fg);margin:6px 0}
-table{border-collapse:collapse;width:100%;font-size:14.5px;background:var(--card);border-radius:18px;overflow:hidden;border:1px solid var(--line)}
-th,td{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left}
+.box p b{color:var(--fg)}
+.tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0 12px}
+.tier{border-radius:16px;padding:10px 8px;text-align:center;background:var(--card2);border:1px solid var(--line)}
+.tier.on{border-color:var(--amber);background:var(--amberbg)}
+.tier b{display:block;font-size:17px;color:var(--fg)}
+.tier span{font-size:13px;color:var(--mute)}
+.skills{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:14.5px;border-radius:20px;overflow:hidden}
+th,td{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{font-weight:600;color:var(--fg)}td{color:var(--mute)}
 tr:last-child td{border-bottom:0}
 td.y{color:var(--fg)}
-.tw{overflow-x:auto}
-details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 20px;margin-bottom:12px}
+td:first-child{white-space:nowrap}
+.tw{overflow-x:auto;border-radius:20px}
+details{border-radius:18px;padding:16px 20px;margin-bottom:12px}
 summary{cursor:pointer;font-weight:600}
 details p{color:var(--mute);margin:10px 0 0}
-.banner{display:none;margin:18px 0 0;border-radius:16px;padding:16px 20px;border:1px solid var(--amber);background:rgba(245,181,61,.1);text-align:center}
+details p b{color:var(--fg)}
+details a,.note a,.box a{color:var(--amber)}
 footer{color:var(--mute);font-size:13px;padding:40px 0 56px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
 footer a{color:var(--mute)}
 footer a.kb{color:var(--amber);font-weight:600}
 html:not([data-lang=en]) .en{display:none!important}[data-lang=en] .zh{display:none!important}
-@media(max-width:900px){.plans{grid-template-columns:1fr}.extras{grid-template-columns:1fr}h1{font-size:34px}nav .links a{display:none}}
-.name{font-size:30px;font-weight:700;letter-spacing:-.3px;display:flex;align-items:center;gap:10px}
-.sub{color:var(--fg);opacity:.82;font-size:15px;margin-top:6px;min-height:54px}
-.plan .btn{border-radius:999px;display:flex;align-items:center;justify-content:center;gap:6px;margin:16px 0 4px}
-.inc{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--fg);padding:18px 0 14px;border-bottom:1px solid var(--line)}
-.plan.pro .inc svg{color:var(--amber)} .plan.max .inc svg{color:var(--coral)}
-.plan ul{margin:10px 0 18px}
-.foot{color:var(--mute);font-size:12.5px;border-top:1px dashed var(--line);padding-top:12px}
+@media(max-width:900px){.plans{grid-template-columns:1fr;max-width:520px;margin-left:auto;margin-right:auto}.extras{grid-template-columns:1fr}h1{font-size:34px}nav .links a{display:none}.sub{min-height:0}td:first-child{white-space:normal}}
 </style>
 </head>
 <body>
@@ -96,109 +110,100 @@ html:not([data-lang=en]) .en{display:none!important}[data-lang=en] .zh{display:n
     <button class="tg" id="langBtn" onclick="ocToggleLang()">EN</button><button class="tg" id="themeBtn" onclick="ocCycleTheme()">◐</button></div>
 </nav>
 
-<div class="banner" id="paidOk"><span class="zh">🎉 付款成功，谢谢你！回到 OrdCat，几秒后会员就会生效；确认邮件和结算单链接会发到你的邮箱。</span><span class="en">🎉 Payment complete, thank you! Back in OrdCat your plan switches on within seconds; the confirmation email includes your receipt.</span></div>
-
 <header>
-  <h1><span class="zh">选一只适合你的小猫</span><span class="en">Pick the plan that fits</span></h1>
-  <p class="lead"><span class="zh">OrdCat 本身免费，用你自己的模型不花一分钱。不想折腾 Key，就开通会员，直接用我们托管的模型。</span><span class="en">OrdCat is free, and free forever with your own model. If you'd rather skip the API keys, become a member and use our hosted models.</span></p>
-  <div class="cycle" role="tablist">
-    <button id="cyM" onclick="setCycle('m')"><span class="zh">月付</span><span class="en">Monthly</span></button>
-    <button id="cyY" onclick="setCycle('y')"><span class="zh">年付</span><span class="en">Yearly</span><span class="save"><span class="zh">省 20%</span><span class="en">save 20%</span></span></button>
-  </div>
+  <h1><span class="zh">一个会员，<span style="white-space:nowrap"><em>用小鱼干</em>来开</span></span><span class="en">One plan, <em>paid in Dried Fish</em></span></h1>
+  <p class="lead"><span class="zh">不用填 Key，开箱就能聊。免费版和会员用同一个托管模型、同样的速度，只是每月额度不同；额度只按月算，没有每日上限，App 里有用量进度条。</span><span class="en">No API keys, it just works. Free and Member use the same hosted model at the same speed; only the monthly quota differs. Quota is monthly only, with no daily limit, and the app shows a usage bar.</span></p>
+  <div class="chips"><span class="chip">🐟 <span class="zh">$1 = 100 条小鱼干</span><span class="en">$1 = 100 Dried Fish</span></span><span class="chip n">USDC · Solana</span><span class="chip n">USDT · Plasma</span></div>
 </header>
 
 <div class="plans">
-  <div class="plan">
+  <div class="plan glass">
     <div class="name"><span class="zh">免费版</span><span class="en">Free</span></div>
-    <div class="sub"><span class="zh">用你自己的模型，陪你每天看屏幕</span><span class="en">Your own model, a cat that watches your screen with you</span></div>
-    <div class="price">€0<small><span class="zh">/每月</span><span class="en">/month</span></small></div>
+    <div class="sub"><span class="zh">先认识一下小猫，每月一小份托管额度</span><span class="en">Get to know the cat, with a small monthly quota</span></div>
+    <div class="price">0<small><span class="zh">条小鱼干 / 月</span><span class="en">Dried Fish / month</span></small></div>
     <div class="per"><span class="zh">一直免费</span><span class="en">Free forever</span></div>
     <a class="btn ghost" href="https://github.com/langideas/OrdCat/releases/latest/download/OrdCat-macOS.zip"><span class="zh">免费下载</span><span class="en">Download free</span> <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
     <div class="inc"><span class="zh">包含：</span><span class="en">Includes:</span></div>
     <ul>
-      <li><span class="zh"><b>用自己的模型</b>不限条数（OpenAI、Claude、Gemini、通义、Ollama 等）</span><span class="en"><b>Your own model</b> with no message limit (OpenAI, Claude, Gemini, Qwen, Ollama…)</span></li>
-      <li><span class="zh">新用户送 100 条托管模型试用</span><span class="en">100 hosted-model messages to try</span></li>
+      <li><span class="zh">每月约 <b>$0.30</b> 的模型用量，<b>和会员同一个模型</b></span><span class="en">About <b>$0.30</b> of model usage a month, <b>the same model as members</b></span></li>
+      <li><span class="zh">聊天、看图、听声音、语音模式</span><span class="en">Chat, image viewing, listening, voice mode</span></li>
       <li><span class="zh">屏幕理解和重点圈出</span><span class="en">Screen understanding and highlights</span></li>
-      <li><span class="zh">记忆和喵副本</span><span class="en">Memory and Cat Raids</span></li>
-      <li><span class="zh">信号站每天看 3 条</span><span class="en">3 Signal Station posts a day</span></li>
-      <li><span class="zh">看图需要用自己的 Key</span><span class="en">Image viewing with your own key</span></li>
+      <li><span class="zh">记忆和喵分享</span><span class="en">Memory and Cat Share</span></li>
+      <li><span class="zh">不够用可以用小鱼干加额度</span><span class="en">Add quota with Dried Fish when you need more</span></li>
     </ul>
-    <div class="foot"><span class="zh">额度用完后每天还有 30 条慢速消息</span><span class="en">30 slow messages a day after your trial</span></div>
+    <div class="foot"><span class="zh">按注册日每月重置；用托管模型要先验证邮箱</span><span class="en">Resets monthly on your sign-up date; a verified email is required</span></div>
   </div>
 
-  <div class="plan pro">
+  <div class="plan glass mem">
     <span class="pick"><span class="zh">推荐</span><span class="en">Recommended</span></span>
-    <div class="name">Pro<span class="tag pro">PRO</span></div>
+    <div class="name"><span class="zh">会员</span><span class="en">Member</span><span class="tag ok"><span class="zh">全部技能</span><span class="en">All skills</span></span></div>
     <div class="sub"><span class="zh">最适合每天都在用 OrdCat 的你</span><span class="en">Best if you use OrdCat every day</span></div>
-    <div class="price"><span class="pm">€9.9</span><span class="py">€95</span><small class="pm"><span class="zh">/每月</span><span class="en">/month</span></small><small class="py"><span class="zh">/每年</span><span class="en">/year</span></small></div>
-    <div class="per"><span class="py"><span class="zh">原价 <s>€118.80</s>，年付省 €23.80（约 8 折）· 折合 €7.92/月</span><span class="en">Regular <s>€118.80</s>, save €23.80 (20% off) · €7.92/mo</span></span><span class="pm"><span class="zh">按月付，随时取消</span><span class="en">Billed monthly, cancel anytime</span></span></div>
-    <a class="btn" href="#how"><span class="zh">取得 Pro</span><span class="en">Get Pro</span> <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    <div class="price">990<small><span class="zh">条小鱼干 / 月</span><span class="en">Dried Fish / month</span></small></div>
+    <div class="per"><span class="zh">约 $9.90 · 也可以一次开 12 个月</span><span class="en">About $9.90 · or 12 months at once</span></div>
+    <a class="btn" href="#how"><span class="zh">开通会员</span><span class="en">Become a member</span> <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
     <div class="inc"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 1.5l1.6 4.9 4.9 1.6-4.9 1.6L8 14.5l-1.6-4.9L1.5 8l4.9-1.6z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="zh">免费版的所有功能，再加上：</span><span class="en">Everything in Free, plus:</span></div>
     <ul>
-      <li><span class="zh">每月 <b>3000 条</b>托管模型消息，不用自己的 Key</span><span class="en"><b>3,000 messages</b> a month on hosted models, no key needed</span></li>
-      <li><span class="zh">可以看图</span><span class="en">Image viewing included</span></li>
-      <li><span class="zh">32k 上下文</span><span class="en">32k context</span></li>
-      <li><span class="zh">听写每月 300 分钟</span><span class="en">300 minutes of dictation a month</span></li>
-      <li><span class="zh">信号站每天 20 条，含会员专属</span><span class="en">20 Signal Station posts a day, members-only included</span></li>
-      <li><span class="zh">技能 <b>8 折</b>（€2.4/月）</span><span class="en">Skills <b>20% off</b> (€2.4/mo)</span></li>
-      <li><span class="zh">琥珀光环徽章和 PRO 标签</span><span class="en">Amber ring badge and PRO tag</span></li>
+      <li><span class="zh">每月约 <b>$3</b> 的模型用量（免费版的 <b>10 倍</b>）</span><span class="en">About <b>$3</b> of model usage a month (<b>10×</b> Free)</span></li>
+      <li><span class="zh"><b>包含全部技能</b>：喵刷、喵手、喵传、喵哨，用同一份额度</span><span class="en"><b>Every skill included</b>: Scroll Buddy, Mac Agent, Live Subtitles, Cat Watch, from the same quota</span></li>
+      <li><span class="zh"><b>12 个月 9,504 条</b>（原价 11,880 条，省 20%），额度照样每月重置</span><span class="en"><b>12 months for 9,504</b> (regular 11,880, save 20%); quota still resets every month</span></li>
+      <li><span class="zh">到期按你选的方案自动用小鱼干续费（可关）；小鱼干不够就不续，不会扣钱</span><span class="en">Auto-renews with Dried Fish on the plan you picked (optional); if your fish run short it simply doesn't renew, nothing is charged</span></li>
     </ul>
-    <div class="foot"><span class="zh">每天最多 300 条</span><span class="en">Up to 300 messages a day</span></div>
+    <div class="bar" aria-hidden="true"><i></i></div>
+    <div class="barl"><span><span class="zh">已用 63%</span><span class="en">63% used</span></span><span><span class="zh">示例 · 到开通日重置</span><span class="en">Sample · resets on your activation date</span></span></div>
+    <div class="foot" style="margin-top:12px"><span class="zh">会员期从开通日算，额度每月在开通日重置；同一个模型、同样的速度</span><span class="en">Membership runs from your activation date and the quota resets on that date every month; same model, same speed</span></div>
   </div>
 
-  <div class="plan max">
-    <div class="name">Max<span class="tag max">MAX</span></div>
-    <div class="sub"><span class="zh">最适合重度使用和高级模型</span><span class="en">Best for heavy use and premium models</span></div>
-    <div class="price"><span class="pm">€59</span><span class="py">€566</span><small class="pm"><span class="zh">/每月</span><span class="en">/month</span></small><small class="py"><span class="zh">/每年</span><span class="en">/year</span></small></div>
-    <div class="per"><span class="py"><span class="zh">原价 <s>€708</s>，年付省 €142（约 8 折）· 折合 €47.17/月</span><span class="en">Regular <s>€708</s>, save €142 (20% off) · €47.17/mo</span></span><span class="pm"><span class="zh">按月付，随时取消</span><span class="en">Billed monthly, cancel anytime</span></span></div>
-    <a class="btn" href="#how"><span class="zh">订阅 Max</span><span class="en">Get Max</span> <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-    <div class="inc"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M4 2.5h8l2.5 3.5L8 14 1.5 6z M1.5 6h13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="zh">Pro 的所有功能，再加上：</span><span class="en">Everything in Pro, plus:</span></div>
-    <ul>
-      <li><span class="zh">每月 <b>25000 条</b>托管模型消息</span><span class="en"><b>25,000 messages</b> a month on hosted models</span></li>
-      <li><span class="zh"><b>高级模型</b>：GPT-6.1 Terra、Gemini 3.8 Flash、Claude Sonnet 5.5</span><span class="en"><b>Premium models</b>: GPT-6.1 Terra, Gemini 3.8 Flash, Claude Sonnet 5.5</span></li>
-      <li><span class="zh">128k 上下文</span><span class="en">128k context</span></li>
-      <li><span class="zh">听写每月 1200 分钟</span><span class="en">1,200 minutes of dictation a month</span></li>
-      <li><span class="zh">信号站不限条数</span><span class="en">Unlimited Signal Station</span></li>
-      <li><span class="zh">抢先用新功能，高峰时优先</span><span class="en">Early access to new features, priority at peak times</span></li>
-      <li><span class="zh">日落双环徽章和 MAX 标签</span><span class="en">Sunset double ring badge and MAX tag</span></li>
-    </ul>
-    <div class="foot"><span class="zh">每天最多 1500 条，高级模型按倍数计</span><span class="en">Up to 1,500 a day; premium models count extra</span></div>
+  <div class="plan glass">
+    <div class="name">🐟 <span class="zh">小鱼干</span><span class="en">Dried Fish</span></div>
+    <div class="sub"><span class="zh">用稳定币直接转到 OrdCat 的钱包，到账后永久有效</span><span class="en">Send stablecoins straight to OrdCat's wallet; fish never expire once credited</span></div>
+    <div class="price">100<small><span class="zh">条 = $1</span><span class="en">fish = $1</span></small></div>
+    <div class="per"><span class="zh">$5 / $10 / $30 / $100，或 $5–$10,000 任意整数</span><span class="en">$5 / $10 / $30 / $100, or any whole dollar from $5 to $10,000</span></div>
+    <div class="coin"><span class="ic" style="background:#2775ca">$</span><div><div class="t">USDC<span>Solana</span></div><div class="d"><span class="zh">Solana 网络，手续费很低，几秒到账</span><span class="en">Solana network, very low fees, arrives in seconds</span></div></div></div>
+    <div class="coin"><span class="ic" style="background:#26a17b">₮</span><div><div class="t">USDT<span>Plasma · USDT0</span></div><div class="d"><span class="zh">Plasma 网络，几乎没有手续费，几秒到账</span><span class="en">Plasma network, almost no fees, arrives in seconds</span></div></div></div>
+    <p class="warn">⚠️ <span class="zh">一定要用 App 里选中的币种和网络，按显示的金额转账；转错网络或地址的币无法找回。链上付款一经确认不能撤销。</span><span class="en">Always use the coin and network selected in the app and send the amount shown. Coins sent on the wrong network or to the wrong address can't be recovered. On-chain payments are final once confirmed.</span></p>
+    <div class="foot" style="margin-top:auto"><span class="zh">App 里：设置 → 钱包 →「充值小鱼干」</span><span class="en">In the app: Settings → Wallet → “Top up Dried Fish”</span></div>
   </div>
 </div>
-<p class="note"><span class="zh">价格以欧元计，已含增值税。通过 Stripe 安全付款，年付按月价 × 12 计原价，约 8 折。随时可以在 App 里或通过 <a href="kuendigen.html">Verträge hier kündigen</a> 取消，当期结束前照常使用。在 App 里换方案：升级马上生效，从当天开始新的计费周期，当期没用完的部分抵扣；降级在当期结束时生效，不退差价。详见<a href="terms.html#paid">用户协议第 7 条</a>和<a href="widerruf.html">撤回说明</a>。</span><span class="en">Prices in euros, VAT included. Paid securely with Stripe. Yearly is 20% off 12 × the monthly price. Cancel anytime in the app or via <a href="kuendigen.html">Verträge hier kündigen</a>; you keep access until the end of the paid period. Change plans in the app: upgrades apply right away with a new billing period from that day, the unused part of your current period credited; downgrades apply at the end of the period with no refund. See section 7 of the <a href="terms.html#paid-en">Terms</a> and the <a href="widerruf.html">withdrawal information</a>.</span></p>
+<p class="note"><span class="zh">会员用小鱼干开通，可以按月，也可以一次开 12 个月；两种都是每月重置一次额度。关闭自动续费：App 里 设置 → 钱包，或者 <a href="kuendigen.html">Verträge hier kündigen</a>；当期结束前照常使用。链上付款无法撤销，退款只能由我们人工处理。详见<a href="terms.html#paid">用户协议第 7 条</a>和<a href="widerruf.html">撤回说明</a>。</span><span class="en">Membership is paid with Dried Fish, monthly or 12 months at once; either way the quota resets once a month. Turn off auto-renew in the app under Settings → Wallet, or via <a href="kuendigen.html">Verträge hier kündigen</a>; you keep access until the end of the current period. On-chain payments can't be reversed; refunds are handled manually by us. See section 7 of the <a href="terms.html#paid-en">Terms</a> and the <a href="widerruf.html">withdrawal information</a>.</span></p>
 
 <section>
-  <h2><span class="zh">小鱼干和技能</span><span class="en">Dried Fish and skills</span></h2>
-  <p class="sub"><span class="zh">充值小鱼干，或者只想要某个技能，可以单买。</span><span class="en">Top up Dried Fish, or buy just one skill on its own.</span></p>
+  <h2><span class="zh">加额度、技能和小鱼干</span><span class="en">Extra quota, skills and Dried Fish</span></h2>
+  <p class="sec-sub"><span class="zh">这个月不够用，随时用小鱼干加；所有技能都在会员额度里。</span><span class="en">Running low this month? Add quota with Dried Fish anytime. Every skill is part of the membership quota.</span></p>
   <div class="extras">
-    <div class="box"><b><span class="zh">🐟 小鱼干</span><span class="en">🐟 Dried Fish</span></b><div class="big">€5 <span style="font-size:15px;font-weight:500;color:var(--mute)"><span class="zh">= 500 条起</span><span class="en">= 500 and up</span></span></div><p><span class="zh">一次性充值，永久有效：€5 = 500、€10 = 1050、€30 = 3300、€100 = 11500；也可以自定义金额，€5 – €10,000 任意整数，1 € = 100 条，满 €10 多送 5%，满 €30 多送 10%，满 €100 多送 15%（向下取整）。可以开会员、技能，也能在喵副本发任务。</span><span class="en">One-time, never expires: €5 = 500, €10 = 1,050, €30 = 3,300, €100 = 11,500, or a custom amount: any whole euro amount from €5 to €10,000 at 100 per €, +5% from €10, +10% from €30, +15% from €100 (rounded down). Use it for plans, skills and Cat Raids.</span></p></div>
-    <div class="box"><b><span class="zh">✨ 技能</span><span class="en">✨ Skills</span></b><div class="big">€3<span style="font-size:15px;font-weight:500;color:var(--mute)"><span class="zh">/月/个</span><span class="en">/mo each</span></span></div><p><span class="zh">喵推 X Companion（陪你刷推）、喵手 Mac Agent（帮你操作电脑）、喵传 Live Subtitles（会议同传字幕）。先免费试用 7 天；Pro 和 Max 会员 €2.4/月（8 折）。技能单独订阅，任何会员都不包含。</span><span class="en">X Companion (scroll X with you), Mac Agent (operates your Mac), Live Subtitles (live meeting subtitles). 7-day free trial; €2.4/mo with Pro or Max (20% off). Skills are separate; no plan includes them.</span></p></div>
+    <div class="box glass"><b class="h"><span class="zh">⚡️ 用小鱼干加额度</span><span class="en">⚡️ Extra quota with Dried Fish</span></b>
+      <div class="tiers"><div class="tier"><b>100 🐟</b><span><span class="zh">+约 $0.30</span><span class="en">+about $0.30</span></span></div><div class="tier on"><b>300 🐟</b><span><span class="zh">+约 $1</span><span class="en">+about $1</span></span></div><div class="tier"><b>900 🐟</b><span><span class="zh">+约 $3</span><span class="en">+about $3</span></span></div></div>
+      <p><span class="zh">免费版和会员都能加。加的额度在本月额度用完后才用，<b>永不过期</b>，用完为止。App 里：设置 → 钱包 → 本月额度 →「用小鱼干加额度」。</span><span class="en">For Free and Member alike. Extra quota is used after your monthly quota and <b>never expires</b>; it lasts until you use it up. In the app: Settings → Wallet → This month's quota → “Add quota with Dried Fish”.</span></p></div>
+    <div class="box glass"><b class="h"><span class="zh">✨ 技能全部包含</span><span class="en">✨ Every skill included</span></b>
+      <div class="skills"><span class="chip">🐾 <span class="zh">喵刷</span><span class="en">Scroll Buddy</span></span><span class="chip">🤖 <span class="zh">喵手</span><span class="en">Mac Agent</span></span><span class="chip">🎧 <span class="zh">喵传</span><span class="en">Live Subtitles</span></span><span class="chip">📡 <span class="zh">喵哨</span><span class="en">Cat Watch</span></span></div>
+      <p><span class="zh">陪你刷网页和 App、帮你操作电脑、会议同传字幕、帮你盯着订阅源。<b>开通会员就全部能用</b>，用量计入同一份每月额度，不用单独买。</span><span class="en">Keep you company while you scroll, operate your Mac, live meeting subtitles, keep an eye on your feeds. <b>All included with Member</b>; usage comes out of the same monthly quota, nothing to buy separately.</span></p></div>
+    <div class="box glass"><b class="h"><span class="zh">🎁 三种小鱼干</span><span class="en">🎁 Three kinds of Dried Fish</span></b><p><span class="zh"><b>充值鱼干</b>：用 USDT / USDC 买的，什么都能买、能打赏。<b>打赏鱼干</b>：在喵分享收到的打赏，什么都能买、能打赏。<b>奖励鱼干</b>：新号、邀请等送的，开会员和加额度时最多抵 30%，不能打赏。打赏每次 1–1000 条，不能打赏自己，打赏后不能撤回。</span><span class="en"><b>Paid fish</b>: bought with USDT / USDC; buys anything and can be tipped. <b>Tip fish</b>: tips you received on Cat Share; buys anything and can be tipped. <b>Reward fish</b>: from signing up, invites and the like; covers at most 30% of a membership or extra quota and can't be tipped. Tips are 1–1,000 fish each; you can't tip yourself and tips can't be undone.</span></p></div>
+    <div class="box glass"><b class="h"><span class="zh">🔁 退款怎么算</span><span class="en">🔁 How refunds work</span></b><p><span class="zh">链上转账一经确认<b>不能撤销</b>，也没有拒付。小鱼干是数字内容，到账后撤回权失效（充值时你会勾选同意）；<b>用过的小鱼干不退</b>。重复转账、到账异常等情况写信给 <a href="mailto:support@ordcat.de">support@ordcat.de</a>，我们人工核实，能退的用同一种币、同一个网络退到你给的钱包地址。</span><span class="en">On-chain transfers are <b>final</b> once confirmed, and there are no chargebacks. Dried Fish is digital content, so the right of withdrawal ends once it is credited (you agree to this when topping up); <b>used fish is not refunded</b>. For a double payment or a top-up that didn't arrive correctly, email <a href="mailto:support@ordcat.de">support@ordcat.de</a>; we check it by hand and refund what we can in the same coin, on the same network, to a wallet address you give us.</span></p></div>
   </div>
 </section>
 
 <section>
-  <h2><span class="zh">额度怎么算</span><span class="en">How messages are counted</span></h2>
-  <div class="tw"><table>
-    <tr><th><span class="zh">情况</span><span class="en">What you send</span></th><th><span class="zh">消耗</span><span class="en">Cost</span></th></tr>
-    <tr><td><span class="zh">一条普通消息</span><span class="en">A normal message</span></td><td class="y"><span class="zh">1 条</span><span class="en">1 message</span></td></tr>
-    <tr><td><span class="zh">带图片</span><span class="en">With a picture</span></td><td class="y"><span class="zh">再加 1 条</span><span class="en">+1</span></td></tr>
-    <tr><td><span class="zh">上下文很长</span><span class="en">Long context</span></td><td class="y"><span class="zh">每满 5k tokens 再加 1 条</span><span class="en">+1 for every full 5k tokens</span></td></tr>
-    <tr><td><span class="zh">回答很长</span><span class="en">Long answer</span></td><td class="y"><span class="zh">每满 800 tokens 再加 1 条</span><span class="en">+1 for every full 800 tokens</span></td></tr>
-    <tr><td><span class="zh">Max 的高级模型</span><span class="en">Premium models (Max)</span></td><td class="y"><span class="zh">GPT-6.1 Terra ×10 · Gemini 3.8 Flash ×15 · Claude Sonnet 5.5 ×20</span><span class="en">GPT-6.1 Terra ×10 · Gemini 3.8 Flash ×15 · Claude Sonnet 5.5 ×20</span></td></tr>
-    <tr><td><span class="zh">额度用完以后</span><span class="en">After you run out</span></td><td class="y"><span class="zh">切回自己的 Key；没有 Key 就用慢速模型，每天 30 条（Max 100 条）</span><span class="en">Switches back to your own key; without one, a slower model for 30 a day (100 for Max)</span></td></tr>
+  <h2><span class="zh">额度怎么算</span><span class="en">How the quota works</span></h2>
+  <div class="tw glass"><table>
+    <tr><th><span class="zh">情况</span><span class="en">What happens</span></th><th><span class="zh">怎么算</span><span class="en">How it counts</span></th></tr>
+    <tr><td><span class="zh">每次请求</span><span class="en">Every request</span></td><td class="y"><span class="zh">按实际模型用量扣：你发的内容 + 小猫的回答，图片和声音按模型实际用掉的量算</span><span class="en">By actual model usage: what you send plus the cat's answer; pictures and sound count as what the model actually used</span></td></tr>
+    <tr><td><span class="zh">每月额度</span><span class="en">Monthly quota</span></td><td class="y"><span class="zh">免费版约 $0.30 · 会员约 $3 的模型用量；每月额度没用完的不累计到下个月（加的额度另算，永不过期）</span><span class="en">Free about $0.30 · Member about $3 of model usage; unused monthly quota doesn't carry over (extra quota is separate and never expires)</span></td></tr>
+    <tr><td><span class="zh">没有每日上限</span><span class="en">No daily limit</span></td><td class="y"><span class="zh">只按月算，哪天多用、哪天少用都行</span><span class="en">Monthly only: use more one day and less another, it's up to you</span></td></tr>
+    <tr><td><span class="zh">什么时候重置</span><span class="en">When it resets</span></td><td class="y"><span class="zh">免费版按注册日，会员按开通日，每月一次</span><span class="en">Free on your sign-up date, Member on your activation date, once a month</span></td></tr>
+    <tr><td><span class="zh">App 里显示</span><span class="en">In the app</span></td><td class="y"><span class="zh">用量进度条和百分比，例如「63% 已用 · 22 天后重置」，在 设置 → 钱包 → 本月额度</span><span class="en">A usage bar with the percentage, e.g. “63% used · resets in 22 days”, in Settings → Wallet → This month's quota</span></td></tr>
+    <tr><td><span class="zh">用完以后</span><span class="en">When it runs out</span></td><td class="y"><span class="zh">托管模型先暂停，到重置时间继续；用小鱼干加额度或开通会员就能马上继续</span><span class="en">Hosted use pauses until the reset; add quota with Dried Fish or become a member to continue right away</span></td></tr>
+    <tr><td><span class="zh">扣的顺序</span><span class="en">Order</span></td><td class="y"><span class="zh">本月额度 → 加的额度（永不过期）</span><span class="en">Monthly quota → extra quota (never expires)</span></td></tr>
   </table></div>
 </section>
 
 <section id="how">
-  <h2><span class="zh">怎么开通</span><span class="en">How to subscribe</span></h2>
-  <details open><summary><span class="zh">在哪里开通会员？</span><span class="en">Where do I subscribe?</span></summary><p><span class="zh">打开 OrdCat → 设置 → 用户，登录后在「会员」里选月付或年付，点 Pro 或 Max 卡片上的「开通」。浏览器会打开 Stripe 的付款页，付完会看到结算单，回到 App 几秒后自动生效，同时你会收到确认邮件。</span><span class="en">Open OrdCat → Settings → User, sign in, choose monthly or yearly under Membership and click Get Pro or Get Max on the card. Stripe's checkout opens in your browser; after paying you see a receipt, the plan switches on in the app within seconds, and a confirmation email arrives.</span></p></details>
-  <details><summary><span class="zh">怎么升级或降级？</span><span class="en">How do I upgrade or downgrade?</span></summary><p><span class="zh">直接在 OrdCat 里换，不用打开 Stripe：在同一个地方点卡片上的「升级到 Max」「改为年付」「改为 Pro」或「改为月付」，确认前会先显示金额和生效日期，不会重复订阅。升级（Pro → Max、月付 → 年付）马上生效，从当天开始新的计费周期，当期没用完的部分抵扣新价格，差价从你保存的付款方式扣。降级（Max → Pro、年付 → 月付）在当期结束时生效，之前照常使用，剩下的时间不退差价；生效前可以在会员卡片上「撤销」。换方案后会收到确认邮件。</span><span class="en">Right in OrdCat, no Stripe page: in the same place, click Upgrade to Max, Switch to yearly, Switch to Pro or Switch to monthly on the card. You see the amount and the date before you confirm, and you never end up with two subscriptions. Upgrades (Pro → Max, monthly → yearly) apply right away with a new billing period from that day; the unused part of your current period is credited against the new price and the difference is charged to your saved payment method. Downgrades (Max → Pro, yearly → monthly) apply at the end of the current period, you keep your plan until then and the remaining time isn't refunded; you can Undo the change on the plan card until it takes effect. We confirm plan changes by email.</span></p></details>
-  <details><summary><span class="zh">怎么取消？取消后会怎样？</span><span class="en">How do I cancel, and what happens then?</span></summary><p><span class="zh">设置 → 用户 → 管理订阅，或者不用登录直接用 <a href="kuendigen.html">Verträge hier kündigen</a>。取消后不再续费，当期结束前照常使用，到期自动回到免费版；结束前随时可以恢复订阅。我们会发邮件确认。</span><span class="en">Settings → User → Manage subscription, or without signing in via <a href="kuendigen.html">Verträge hier kündigen</a>. It won't renew, you keep everything until the end of the paid period and then go back to Free. You can resume any time before it ends. We confirm by email.</span></p></details>
-  <details><summary><span class="zh">能退款吗？</span><span class="en">Can I get a refund?</span></summary><p><span class="zh">会员和技能订阅：购买后 14 天内可以撤回，按已使用的天数付费，其余退回原付款方式。小鱼干是数字内容，到账后就不能撤回（付款时你会勾选同意）。详见 <a href="widerruf.html">撤回说明</a>，在线撤回点 <a href="widerruf.html#widerrufen">Vertrag widerrufen</a>。之后的期间不按天退款，取消后用到当期结束。</span><span class="en">Plans and skills: you can withdraw within 14 days of buying and pay only for the days used; the rest goes back to your payment method. Dried Fish is digital content and can't be withdrawn once credited (you agree to this at checkout). See the <a href="widerruf.html">withdrawal information</a>, or withdraw online via <a href="widerruf.html#widerrufen">Vertrag widerrufen</a>. Later periods aren't refunded by the day; after cancelling you keep access until the period ends.</span></p></details>
-  <details><summary><span class="zh">扣款失败怎么办？</span><span class="en">What if a payment fails?</span></summary><p><span class="zh">Stripe 会在几天内自动重试，这期间会员照常可用，App 里会提示「更新付款方式」，我们也会发邮件。一直失败的话订阅结束，回到免费版。</span><span class="en">Stripe retries automatically over a few days and your plan keeps working. The app shows Update payment method and we email you. If every retry fails, the subscription ends and you go back to Free.</span></p></details>
-  <details><summary><span class="zh">支持哪些付款方式？发票在哪里？</span><span class="en">Which payment methods work? Where are invoices?</span></summary><p><span class="zh">银行卡（Visa、Mastercard、American Express），以及 Stripe 在你所在地区提供的其他方式。付完的结算单页面可以打印或存 PDF；订阅的发票在 设置 → 用户 → 管理订阅 里下载。</span><span class="en">Cards (Visa, Mastercard, American Express) and other methods Stripe offers in your region. You can print or save the receipt page after paying; subscription invoices are in Settings → User → Manage subscription.</span></p></details>
-  <details><summary><span class="zh">我的对话会被保存吗？</span><span class="en">Are my conversations stored?</span></summary><p><span class="zh">不会。托管模型只转发这一次的请求，只记录用了多少条额度。聊天记录和记忆都只存在你的 Mac 上，详见 <a href="privacy.html">隐私政策</a>。</span><span class="en">No. Hosted models only relay each request and we only record how many messages you used. Chats and memory stay on your Mac. See the <a href="privacy.html">Privacy Policy</a>.</span></p></details>
-  <details><summary><span class="zh">还有问题？</span><span class="en">Still have questions?</span></summary><p><span class="zh">写信给 <a href="mailto:support@ordcat.de">support@ordcat.de</a>，或者在 App 里联系客服。</span><span class="en">Email <a href="mailto:support@ordcat.de">support@ordcat.de</a> or contact support in the app.</span></p></details>
+  <h2><span class="zh">怎么开通</span><span class="en">How it works</span></h2>
+  <details class="glass" open><summary><span class="zh">怎么买小鱼干？</span><span class="en">How do I buy Dried Fish?</span></summary><p><span class="zh">打开 OrdCat → 设置 → 用户，用邮箱登录；再到 设置 → 钱包 点「充值小鱼干」：选金额（$5 / $10 / $30 / $100，或 $5–$10,000 的整数），选 USDC · Solana 或 USDT · Plasma，用钱包扫码或复制地址，<b>按显示的精确金额</b>（含小数）转到 OrdCat 的钱包。链上确认后小鱼干自动到账，小猫会告诉你。</span><span class="en">Open OrdCat → Settings → Profile and sign in with your email, then go to Settings → Wallet and click “Top up Dried Fish”: pick an amount ($5 / $10 / $30 / $100, or a whole dollar amount from $5 to $10,000), choose USDC · Solana or USDT · Plasma, scan the code with your wallet or copy the address, and send <b>the exact amount shown</b> (decimals included) to OrdCat's wallet. Once the transfer is confirmed on-chain, the fish arrive automatically and the cat lets you know.</span></p></details>
+  <details class="glass"><summary><span class="zh">怎么开通会员？</span><span class="en">How do I become a member?</span></summary><p><span class="zh">在 设置 → 钱包 点「开通会员」，选「按月」（990 条）或「12 个月」（9,504 条），马上生效，从开通日开始算，以后每个月的这一天重置额度。想一直用，就勾上「到期自动用小鱼干续费」，按你选的方案续；小鱼干不够就不续，不会扣任何钱。</span><span class="en">In Settings → Wallet, click “Become a member” and pick Monthly (990 fish) or 12 months (9,504 fish). It starts right away, runs from that day, and the quota resets on that day every month. To keep it going, tick “Auto-renew with Dried Fish” and it renews on the plan you picked; if you don't have enough fish it simply doesn't renew and nothing is charged.</span></p></details>
+  <details class="glass"><summary><span class="zh">怎么取消？取消后会怎样？</span><span class="en">How do I cancel, and what happens then?</span></summary><p><span class="zh">在 设置 → 钱包 关掉自动续费，或者不用登录直接用 <a href="kuendigen.html">Verträge hier kündigen</a>。当期结束前照常使用，到期回到免费版；之后想用再开通就行。</span><span class="en">Turn off auto-renew in Settings → Wallet, or without signing in via <a href="kuendigen.html">Verträge hier kündigen</a>. You keep everything until the end of the current period and then go back to Free; join again whenever you like.</span></p></details>
+  <details class="glass"><summary><span class="zh">能退款吗？</span><span class="en">Can I get a refund?</span></summary><p><span class="zh">链上付款一经确认不能撤销，退款只能由我们人工处理。小鱼干是数字内容，到账后就不能撤回（充值时你会勾选同意）；<b>用过的小鱼干（会员、加额度、打赏等）在任何情况下都不退</b>。会员开通后 14 天内可以撤回，按已用天数扣除，其余退回小鱼干。详见 <a href="widerruf.html">撤回说明</a>，在线撤回点 <a href="widerruf.html#widerrufen">Vertrag widerrufen</a>。</span><span class="en">On-chain payments can't be reversed once confirmed; refunds are handled manually by us. Dried Fish is digital content and can't be withdrawn once credited (you agree to this when topping up); <b>Dried Fish you have used (membership, extra quota, tips and so on) is never refunded</b>. You can withdraw from a membership within 14 days of joining; the days used are deducted and the rest goes back to you as Dried Fish. See the <a href="widerruf.html">withdrawal information</a>, or withdraw online via <a href="widerruf.html#widerrufen">Vertrag widerrufen</a>.</span></p></details>
+  <details class="glass"><summary><span class="zh">转错了怎么办？</span><span class="en">What if I send the wrong amount?</span></summary><p><span class="zh">转错网络或地址的币无法找回，请一定核对。金额不对、超时才到账或者重复转账，写信给 <a href="mailto:support@ordcat.de">support@ordcat.de</a>，附上交易哈希，我们人工核实处理。</span><span class="en">Coins sent on the wrong network or to the wrong address can't be recovered, so please double-check. If the amount was off, it arrived after the time window, or you paid twice, email <a href="mailto:support@ordcat.de">support@ordcat.de</a> with the transaction hash and we'll sort it out by hand.</span></p></details>
+  <details class="glass"><summary><span class="zh">我的对话会被保存吗？</span><span class="en">Are my conversations stored?</span></summary><p><span class="zh">不会。托管模型只转发这一次的请求，只记录用了多少额度。聊天记录和记忆都只存在你的 Mac 上，详见 <a href="privacy.html">隐私政策</a>。</span><span class="en">No. Hosted models only relay each request and we only record how much quota you used. Chats and memory stay on your Mac. See the <a href="privacy.html">Privacy Policy</a>.</span></p></details>
+  <details class="glass"><summary><span class="zh">还有问题？</span><span class="en">Still have questions?</span></summary><p><span class="zh">写信给 <a href="mailto:support@ordcat.de">support@ordcat.de</a>，或者在 App 里联系客服。</span><span class="en">Email <a href="mailto:support@ordcat.de">support@ordcat.de</a> or contact support in the app.</span></p></details>
 </section>
 
 <footer>
@@ -207,18 +212,10 @@ html:not([data-lang=en]) .en{display:none!important}[data-lang=en] .zh{display:n
 </footer>
 </div>
 <script>
-function setCycle(c){
-  document.getElementById('cyM').classList.toggle('on',c==='m');
-  document.getElementById('cyY').classList.toggle('on',c==='y');
-  document.querySelectorAll('.pm').forEach(function(e){e.style.display=c==='m'?'':'none'});
-  document.querySelectorAll('.py').forEach(function(e){e.style.display=c==='y'?'':'none'});
-}
-setCycle('y');
+// Old checkout links (?paid=…&session_id=…) from before the switch to stablecoin top-ups: send them to thanks.html.
 (function(){var q=new URLSearchParams(location.search), p=q.get('paid'), sid=q.get('session_id');
-  // Old checkout links (before thanks.html): send them to the receipt / "order not completed" page.
-  if(p==='1'&&sid){location.replace('thanks.html?session_id='+encodeURIComponent(sid));return;}
-  if(p==='0'){location.replace('thanks.html?cancelled=1'+(sid?'&session_id='+encodeURIComponent(sid):''));return;}
-  if(p==='1')document.getElementById('paidOk').style.display='block';})();
+  if(p==='1'){location.replace('thanks.html'+(sid?'?session_id='+encodeURIComponent(sid):''));return;}
+  if(p==='0'){location.replace('thanks.html?cancelled=1'+(sid?'&session_id='+encodeURIComponent(sid):''));return;}})();
 </script>
 </body>
 </html>

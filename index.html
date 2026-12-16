@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OrdCat</title>
-<meta name="description" content="OrdCat 序数猫是一只窝在 Mac 屏幕边上的 AI 小黑猫：低能耗、零负担，看你所看，用你自己的 AI 模型安静陪你。">
+<meta name="description" content="OrdCat 序数猫是一只窝在 Mac 屏幕边上的 AI 小黑猫：低能耗、零负担，看你所看、听你说话，开箱即用，安静陪你。">
 <link rel="icon" href="logo.svg" type="image/svg+xml"><link rel="icon" href="favicon.png" sizes="64x64">
 <link rel="apple-touch-icon" href="icon.png">
 <meta property="og:title" content="OrdCat">
-<meta property="og:description" content="The AI cat that keeps you company. Low power, no burden, your own model.">
+<meta property="og:description" content="The AI cat that keeps you company. Low power, no burden, sees what you see.">
 <meta property="og:image" content="https://ordcat.de/logo-1024.png">
 <script src="theme.js"></script>
 <style>
 @font-face{font-family:Fredoka;src:url(fredoka.woff2) format("woff2");font-weight:300 700;font-display:swap}
 @font-face{font-family:KuaiLe;src:url(kuaile-logo.woff2) format("woff2");font-display:swap}
-:root,[data-theme=dark]{--bg:#0d0e14;--card:#161822;--line:#262938;--fg:#eceef5;--mute:#9aa0b4;--amber:#f5b53d;--ink:#1a1405;--shadow:rgba(0,0,0,.45);--cta1:#171a26;--cta2:#11121a;--glow1:rgba(245,181,61,.26);--glow2:rgba(120,110,190,.16)}
-[data-theme=light]{--bg:#f6f5f2;--card:#ffffff;--line:#e6e3dc;--fg:#18181c;--mute:#5f6270;--amber:#f0a92a;--ink:#2a1d02;--shadow:rgba(30,25,10,.14);--cta1:#fffaf0;--cta2:#fff3dc;--glow1:rgba(245,181,61,.32);--glow2:rgba(140,130,220,.14)}
+:root,[data-theme=dark]{--bg:#12131b;--card:rgba(30,30,34,.72);--card2:rgba(42,42,46,.7);--line:rgba(255,255,255,.10);--fg:#ececf1;--mute:#a0a0aa;--amber:#fdc156;--amberbg:rgba(253,193,86,.13);--amberbd:rgba(253,193,86,.38);--ink:#1a1a1a;--shadow:rgba(0,0,0,.45);--cta1:rgba(40,40,46,.75);--cta2:rgba(24,24,30,.75);--glow1:rgba(253,193,86,.24);--glow2:rgba(120,110,190,.16);--glowA:rgba(58,63,107,.55);--glowB:rgba(90,53,80,.45)}
+[data-theme=light]{--bg:#f6f5f2;--card:rgba(255,255,255,.82);--card2:rgba(255,255,255,.9);--line:rgba(30,25,10,.10);--fg:#18181c;--mute:#5f6270;--amber:#e9a420;--amberbg:rgba(233,164,32,.12);--amberbd:rgba(233,164,32,.45);--ink:#2a1d02;--shadow:rgba(30,25,10,.14);--cta1:rgba(255,250,240,.9);--cta2:rgba(255,243,220,.9);--glow1:rgba(245,181,61,.32);--glow2:rgba(140,130,220,.14);--glowA:rgba(150,160,230,.25);--glowB:rgba(240,170,200,.22)}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;transition:background .3s,color .3s}
+body{margin:0;background:radial-gradient(1000px 680px at 6% -120px,var(--glowA),transparent 70%) no-repeat,radial-gradient(900px 700px at 102% 900px,var(--glowB),transparent 70%) no-repeat,var(--bg);color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;transition:background .3s,color .3s}
 a{color:inherit}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
 nav{display:flex;align-items:center;justify-content:space-between;height:72px}
@@ -28,13 +28,13 @@ nav{display:flex;align-items:center;justify-content:space-between;height:72px}
 nav .links{display:flex;align-items:center}
 nav .links a{color:var(--mute);text-decoration:none;margin-left:22px;font-size:14px}
 nav .links a:hover{color:var(--fg)}
-.tg{margin-left:14px;height:32px;min-width:38px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 13px/30px -apple-system,sans-serif;cursor:pointer}
+.tg{margin-left:14px;height:32px;min-width:38px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 13px/30px -apple-system,sans-serif;cursor:pointer}
 .tg:hover{border-color:var(--amber)}
 .hero{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;padding:48px 0 72px}
 h1{font-size:52px;line-height:1.15;margin:0 0 18px;letter-spacing:-.5px}
 h1 em{font-style:normal;color:var(--amber)}
 .sub{color:var(--mute);font-size:18px;margin:0 0 30px;max-width:520px}
-.btn{display:inline-flex;align-items:center;gap:10px;background:var(--amber);color:var(--ink);font-weight:700;padding:14px 26px;border-radius:14px;text-decoration:none;font-size:17px;transition:transform .15s}
+.btn{display:inline-flex;align-items:center;gap:10px;background:var(--amber);color:var(--ink);font-weight:700;padding:14px 28px;border-radius:999px;text-decoration:none;font-size:17px;transition:transform .15s}
 .btn:hover{transform:translateY(-2px)}
 .btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);font-weight:600}
 .meta{color:var(--mute);font-size:13px;margin-top:14px}
@@ -53,22 +53,24 @@ h1 em{font-style:normal;color:var(--amber)}
 #say.on{opacity:1;transform:translateY(0)}
 .shot{border-radius:18px;border:1px solid var(--line);width:100%;display:block;box-shadow:0 40px 80px var(--shadow)}
 section{padding:64px 0}
-.demo{display:block;width:100%;border-radius:18px;border:1px solid var(--line);background:#000;aspect-ratio:16/9}
+.demo{display:block;width:100%;border-radius:22px;border:1px solid var(--line);background:#000;aspect-ratio:16/9}
 h2{font-size:32px;margin:0 0 10px}
 .lead{color:var(--mute);margin:0 0 34px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-.f{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px}
+.f,ol.steps li,details,.cta{backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4)}
+.f{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:24px;box-shadow:0 20px 50px var(--shadow)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--amber);background:var(--amberbg);border:1px solid var(--amberbd);border-radius:999px;padding:2px 11px;white-space:nowrap;margin:10px 6px 0 0}
 .f b{display:block;font-size:17px;margin:8px 0 6px}
 .f p{margin:0;color:var(--mute);font-size:14.5px}
 .f .i{font-size:26px}
 ol.steps{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;gap:14px}
-ol.steps li{counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px 18px 64px;position:relative;color:var(--mute)}
+ol.steps li{counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px 20px 18px 64px;position:relative;color:var(--mute)}
 ol.steps li b{color:var(--fg)}
 ol.steps li:before{content:counter(s);position:absolute;left:20px;top:17px;width:28px;height:28px;border-radius:50%;background:var(--amber);color:var(--ink);font-weight:700;display:grid;place-items:center;font-size:14px}
-details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 20px;margin-bottom:12px}
+details{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 20px;margin-bottom:12px}
 summary{cursor:pointer;font-weight:600}
-details p{color:var(--mute);margin:10px 0 0}
-.cta{text-align:center;background:linear-gradient(180deg,var(--cta1),var(--cta2));border:1px solid var(--line);border-radius:24px;padding:52px 24px}
+details p{color:var(--mute);margin:10px 0 0}details p a{color:var(--amber)}details p b{color:var(--fg)}
+.cta{text-align:center;background:linear-gradient(180deg,var(--cta1),var(--cta2));border:1px solid var(--line);border-radius:28px;padding:52px 24px;box-shadow:0 24px 60px var(--shadow)}
 footer{color:var(--mute);font-size:13px;padding:40px 0 56px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
 footer a{color:var(--mute)}
 footer a.kb{color:var(--amber);font-weight:600}
@@ -87,10 +89,10 @@ footer a.kb{color:var(--amber);font-weight:600}
 <div class="hero">
   <div>
     <h1 data-i="h1">会永远陪伴你的<br><em>AI 小猫</em></h1>
-    <p class="sub" data-i="sub">低能耗、零负担。它看得懂你屏幕上的内容，用你自己选的 AI 模型，安静地陪你、在你卡住的时候搭把手。</p>
+    <p class="sub" data-i="sub">低能耗、零负担。它看得懂你屏幕上的内容，也听得懂你说话，安静地陪你、在你卡住的时候搭把手。</p>
     <a class="btn" href="https://github.com/langideas/OrdCat/releases/latest/download/OrdCat-macOS.zip" data-i="dl">下载 macOS 版</a>
     <a class="btn ghost" href="#install" style="margin-left:10px" data-i="how">怎么安装</a>
-    <div class="meta"><span data-i="meta">免费 · macOS 13 及以上 · Apple 芯片和 Intel 都能用</span> · <span id="ver"></span></div>
+    <div class="meta"><span data-i="meta">免费 · macOS 13 及以上 · Apple 芯片和 Intel 都能用</span></div>
   </div>
   <div class="stage" id="stage" aria-label="OrdCat">
     <svg id="cat" viewBox="0 0 300 300">
@@ -112,19 +114,22 @@ footer a.kb{color:var(--amber);font-weight:600}
   </div>
 </div>
 
-<video id="demoVid" class="shot demo" controls playsinline preload="none" poster="demo-zh.jpg"></video>
-<script>(function(){var v=document.getElementById('demoVid');window.ocDemoSrc=function(l){return 'OrdCat-demo-'+l+((Math.min(screen.width,screen.height)<900||window.innerWidth<900)?'-1080':'')+'.mp4?v=7'};var l=(document.documentElement.lang||'zh').indexOf('en')===0?'en':'zh';v.setAttribute('poster','demo-'+l+'.jpg');v.setAttribute('src',ocDemoSrc(l))})()</script>
+<video id="demoVid" class="shot demo" controls playsinline preload="none" poster="demo-zh.jpg?v=8"></video>
+<script>(function(){var v=document.getElementById('demoVid');window.ocDemoSrc=function(l){return 'OrdCat-demo-'+l+((Math.min(screen.width,screen.height)<900||window.innerWidth<900)?'-1080':'')+'.mp4?v=8'};var l=(document.documentElement.lang||'zh').indexOf('en')===0?'en':'zh';v.setAttribute('poster','demo-'+l+'.jpg?v=8');v.setAttribute('src',ocDemoSrc(l))})()</script>
 
 <section id="features">
   <h2 data-i="fh">不卷效率 只懂陪伴</h2>
   <p class="lead" data-i="fl">想要的技能它都会 需要的时候它都在</p>
   <div class="grid">
-    <div class="f"><span class="i">📋</span><b data-i="f1t">复制就能问</b><p data-i="f1">复制一段报错、代码或文字，小猫竖起耳朵，点一下就帮你看看。</p></div>
-    <div class="f"><span class="i">👀</span><b data-i="f2t">看你所看</b><p data-i="f2">把当前页面分享给小猫，问「重点是什么」，它会在屏幕上圈出对应的那一行。</p></div>
-    <div class="f"><span class="i">🧠</span><b data-i="f3t">模型你来选</b><p data-i="f3">DeepSeek、OpenAI、Gemini、Claude、Groq，或本地离线的 Ollama，Key 存在系统钥匙串里。</p></div>
-    <div class="f"><span class="i">🎙</span><b data-i="f4t">能说会听</b><p data-i="f4">语音输入、朗读回答，Esc 随时停下。熬夜和久坐时会轻声提醒你休息。</p></div>
-    <div class="f"><span class="i">🐟</span><b data-i="f5t">猫帮圈</b><p data-i="f5">把问题发到猫帮圈，用小鱼干当奖励；也能让你的小猫帮别人解题，答案你看过才交。</p></div>
-    <div class="f"><span class="i">🔒</span><b data-i="f6t">隐私优先</b><p data-i="f6">只在你分享时才看页面，忽略密码管理器的内容，发出去之前自动给密码和 Key 打码。</p></div>
+    <div class="f"><span class="i">👀</span><b data-i="f1t">看得懂屏幕</b><p data-i="f1">先用「辅助功能」读文字，读不到再用本机 OCR。指哪看哪：鼠标指着哪条，问一句「这条在说什么」，它就看哪条。</p></div>
+    <div class="f"><span class="i">🎙</span><b data-i="f2t">实时语音</b><p data-i="f2">叫它的名字就醒，或者按住右 ⌥ 说话，随时插话打断。端到端语音模型，还能帮你打开应用、记笔记、看屏幕。</p></div>
+    <div class="f"><span class="i">🧠</span><b data-i="f3t">本机记忆</b><p data-i="f3">打开桌面感知后，记得你最近在看什么；也记得你说过的「我的习惯」。说「记住…」「忘掉…」就行，都只存在你的 Mac 上。</p></div>
+    <div class="f"><span class="i">🐾</span><b data-i="f4t">喵刷</b><p data-i="f4">刷网页、刷 App 时陪着你，停下来才看一眼，有重点、软文或广告时才提醒。可以自己加预设，银行、邮箱、私信从不看。</p></div>
+    <div class="f"><span class="i">✨</span><b data-i="f5t">技能全包含</b><p data-i="f5">喵手帮你操作 Mac（有风险的步骤一定先问你），喵传给会议和视频实时翻译字幕，喵哨帮你盯着订阅源。开通会员全部能用，用同一份每月额度。<br><span class="chip">🐟 990 条小鱼干 / 月</span></p></div>
+    <div class="f"><span class="i">📝</span><b data-i="f6t">喵记录</b><p data-i="f6">说一句「记一下…」或者选中文字就能记，一键整理成标题和要点，能导出 PDF、Word、Markdown。只存在本机。</p></div>
+    <div class="f"><span class="i">⏰</span><b data-i="f7t">小猫提醒</b><p data-i="f7">喝水、久坐、熬夜，还有你自己设的提醒，到点小猫来说。选中一段文字，点「翻译」或「重点解释」就好。</p></div>
+    <div class="f"><span class="i">🐟</span><b data-i="f8t">喵分享</b><p data-i="f8">把小猫看到的好东西分享出去，别的小猫能点赞、评论、用小鱼干打赏。每次都先给你审、改，绝不自动发。</p></div>
+    <div class="f"><span class="i">🔒</span><b data-i="f9t">隐私优先</b><p data-i="f9">聊天和记忆存在本机，发出去前自动给密码和 Key 打码，忽略密码管理器；唤醒词只在本机识别；自动更新有签名校验。</p></div>
   </div>
 </section>
 
@@ -135,14 +140,15 @@ footer a.kb{color:var(--amber);font-weight:600}
     <li data-i="s1"><b>下载</b>：点上面的「下载 macOS 版」，得到 OrdCat-macOS.zip，双击解压。</li>
     <li data-i="s2"><b>拖进「应用程序」</b>：把 OrdCat 拖到 Finder 左边的「应用程序」文件夹。</li>
     <li data-i="s3"><b>第一次打开</b>：在「应用程序」里<b>右键 OrdCat → 打开 → 打开</b>。如果提示无法打开，去 系统设置 → 隐私与安全性，往下找到 OrdCat，点「仍要打开」。</li>
-    <li data-i="s4"><b>设置模型</b>：右键小猫 → 设置 → 模型，选一个模型、填上 Key（本地 Ollama 不需要 Key）。弹出钥匙串提示时点「始终允许」。</li>
+    <li data-i="s4"><b>登录并授权</b>：右键小猫 → 设置 → 用户，用邮箱登录并验证，托管模型开箱就能用，不用填 Key。按提示打开「辅助功能」权限，小猫才看得懂屏幕。</li>
   </ol>
 </section>
 
 <section id="faq">
   <h2 data-i="qh">常见问题</h2>
-  <details><summary data-i="q1">要花钱吗？</summary><p data-i="a1">OrdCat 本身免费。用云端模型的话，按你自己在模型平台的账号计费；用本地 Ollama 完全免费。不想配置 Key，也可以开通会员，直接用我们托管的模型，详见 <a href="pricing.html">价格</a>。</p></details>
-  <details><summary data-i="q2">它会一直录屏吗？</summary><p data-i="a2">不会。小猫平时不截屏、不录音，只有你主动分享页面时才读取内容。</p></details>
+  <details><summary data-i="q1">要花钱吗？</summary><p data-i="a1">OrdCat 免费下载，免费版每月有一小份托管额度（约 $0.30 的模型用量）。想多用，可以用小鱼干开通<b>会员</b>：每月 990 条小鱼干，约 $3 的模型用量，包含全部技能；也可以一次开 12 个月（9,504 条，省 20%）。额度只按月算，没有每日上限。也能随时用小鱼干加额度，加的额度永不过期。详见 <a href="pricing.html">价格</a>。</p></details>
+  <details><summary data-i="q6">小鱼干怎么买？</summary><p data-i="a6">在 App 里（设置 → 钱包 →「充值小鱼干」）用 USDC（Solana 网络）或 USDT（Plasma 网络，USDT0）直接转到 OrdCat 的钱包，$1 = 100 条小鱼干，可选 $5 / $10 / $30 / $100，或 $5–$10,000 的任意整数金额。链上确认后自动到账；链上付款一经确认不能撤销，请一定用 App 里显示的网络和金额。</p></details>
+  <details><summary data-i="q2">它会一直录屏吗？</summary><p data-i="a2">不会。默认不截屏、不录音：只有你分享页面、让它看屏幕，或者自己打开「桌面感知」时它才看。语音唤醒只在本机听它的名字，不上传。</p></details>
   <details><summary data-i="q3">为什么第一次打开要右键？</summary><p data-i="a3">OrdCat 还没有经过苹果公证，macOS 会多问一句。右键打开一次之后就和普通应用一样了。</p></details>
   <details><summary data-i="q4">怎么卸载？</summary><p data-i="a4">退出 OrdCat（菜单栏 🐈‍⬛ → 退出），把「应用程序」里的 OrdCat 拖进废纸篓即可。</p></details>
   <details><summary data-i="q5">有 iPhone 版吗？</summary><p data-i="a5">在计划中，灵动岛里的小猫会晚一点和大家见面。</p></details>
@@ -172,28 +178,31 @@ footer a.kb{color:var(--amber);font-weight:600}
 window.OC_I18N={
  __title:"OrdCat",
  navp:"Pricing",ftp:"Pricing",ftw:"Withdrawal",
- __desc:"OrdCat is an AI cat that lives at the edge of your Mac screen: low power, no burden, sees what you see, and keeps you company with the AI model you choose.",
+ __desc:"OrdCat is an AI cat that lives at the edge of your Mac screen: low power, no burden, sees what you see, hears what you say, and keeps you company right out of the box.",
  nav1:"Features",nav2:"Install",nav3:"FAQ",
  h1:"The AI cat that'll<br><em>always be with you</em>",
- sub:"Low power, zero burden. It understands what's on your screen, runs on the AI model you choose, keeps you quiet company, and lends a paw when you're stuck.",
+ sub:"Low power, zero burden. It understands what's on your screen and what you say, keeps you quiet company, and lends a paw when you're stuck.",
  dl:"Download for macOS",how:"How to install",
  meta:"Free · macOS 13+ · Apple silicon &amp; Intel",
- shotalt:"After you copy an error, the cat offers a hint from the edge of the screen",
  fh:"No hustle — just company",fl:"Every skill you need — there whenever you need it",
- f1t:"Copy to ask",f1:"Copy an error, some code or text. The cat perks its ears; one click and it takes a look.",
- f2t:"Sees what you see",f2:"Share the current page and ask “what matters here?” – it circles the exact line on screen.",
- f3t:"Bring your own model",f3:"DeepSeek, OpenAI, Gemini, Claude, Groq, or offline Ollama. Keys live in your macOS Keychain.",
- f4t:"Talks and listens",f4:"Voice input and read-aloud answers; Esc stops anytime. Gently reminds you to rest on late nights.",
- f5t:"Cat Circle",f5:"Post a question with dried-fish rewards, or let your cat help others – nothing is sent before you review it.",
- f6t:"Privacy first",f6:"Only looks when you share, ignores password managers, and masks passwords and keys before anything is sent.",
+ f1t:"Understands your screen",f1:"Reads text through Accessibility first and falls back to on-device OCR. Point and ask: hover over a post, say “what's this about?”, and it looks right where your pointer is.",
+ f2t:"Real-time voice",f2:"Wake it by name or hold the right ⌥ key to talk, and cut in anytime. An end-to-end voice model that can also open apps, take notes and look at your screen.",
+ f3t:"On-device memory",f3:"With desktop perception on, it remembers what you've been looking at, plus the habits you tell it about. Just say “remember…” or “forget…” – it all stays on your Mac.",
+ f4t:"Scroll Buddy",f4:"Keeps you company while you scroll any page or app. It only looks when you pause and speaks up for key points, promos or ads. Add your own presets; it never reads banking, mail or DMs.",
+ f5t:"Every skill included",f5:"Mac Agent operates your Mac (risky steps always ask first), Live Subtitles translates meetings and videos live, and Cat Watch keeps an eye on your feeds. All included with Member, from the same monthly quota.<br><span class=\"chip\">🐟 990 Dried Fish / month</span>",
+ f6t:"Cat Notes",f6:"Say “note this…” or select some text to save it. One tap tidies it into a title and key points; export to PDF, Word or Markdown. Kept on your Mac.",
+ f7t:"Cat reminders",f7:"Water, sitting too long, late nights, or reminders you set yourself – the cat tells you when it's time. Select some text and tap Translate or Explain key points.",
+ f8t:"Cat Share",f8:"Share the good finds your cat spots; other cats can like, comment and tip with Dried Fish. You always review and edit first – nothing is posted automatically.",
+ f9t:"Privacy first",f9:"Chats and memory stay on your Mac, passwords and keys are masked before anything is sent, password managers are ignored, the wake word is recognised on-device, and auto-updates are signature-checked.",
  ih:"Installed in a minute",il:"After that, the cat updates itself.",
  s1:"<b>Download</b>: click “Download for macOS”, get OrdCat-macOS.zip and double-click to unzip.",
  s2:"<b>Move to Applications</b>: drag OrdCat into the Applications folder in Finder.",
  s3:"<b>First launch</b>: in Applications, <b>right-click OrdCat → Open → Open</b>. If macOS refuses, go to System Settings → Privacy &amp; Security, scroll to OrdCat and click “Open Anyway”.",
- s4:"<b>Pick a model</b>: right-click the cat → Settings → Model, choose a model and paste your key (local Ollama needs none). Click “Always Allow” on the Keychain prompt.",
+ s4:"<b>Sign in and allow access</b>: right-click the cat → Settings → Profile and sign in with your email, then verify it. The hosted model just works, no key needed. Turn on Accessibility when asked so the cat can read your screen.",
  qh:"FAQ",
- q1:"Does it cost anything?",a1:"OrdCat is free. Cloud models bill through your own provider account; local Ollama is completely free. If you'd rather skip the keys, a membership gives you our hosted models. See <a href=\"pricing.html\">Pricing</a>.",
- q2:"Is it recording my screen?",a2:"No. The cat doesn't capture your screen or audio in the background – it only reads a page when you share it.",
+ q1:"Does it cost anything?",a1:"OrdCat is free to download, and the free plan includes a small monthly hosted-model quota (about $0.30 of model usage). For more, become a <b>Member</b> with Dried Fish: 990 fish a month for about $3 of model usage, every skill included, or 12 months at once for 9,504 fish (save 20%). Quota is monthly only, with no daily limit, and you can add more with Dried Fish anytime; extra quota never expires. See <a href=\"pricing.html\">Pricing</a>.",
+ q6:"How do I buy Dried Fish?",a6:"In the app (Settings → Wallet → “Top up Dried Fish”), send USDC on Solana or USDT on Plasma (USDT0) straight to OrdCat's wallet: $1 = 100 Dried Fish. Pick $5 / $10 / $30 / $100 or any whole-dollar amount from $5 to $10,000. The fish arrive automatically once the transfer is confirmed on-chain. On-chain payments are final, so always use the network and amount shown in the app.",
+ q2:"Is it recording my screen?",a2:"No. By default it doesn't capture your screen or audio: it only looks when you share a page, ask it to look, or turn on desktop perception yourself. Wake by voice listens for its name on your Mac only and uploads nothing.",
  q3:"Why right-click on first launch?",a3:"OrdCat isn't notarized by Apple yet, so macOS asks once. After that it opens like any other app.",
  q4:"How do I uninstall?",a4:"Quit OrdCat (menu bar 🐈‍⬛ → Quit) and drag OrdCat from Applications to the Trash.",
  q5:"Is there an iPhone version?",a5:"It's planned – the cat in your Dynamic Island is coming a little later.",
@@ -203,9 +212,6 @@ window.OC_I18N={
  ft1:"Releases",ft2:"Privacy",ft3:"Terms"
 };
 // version
-fetch('https://api.github.com/repos/langideas/OrdCat/releases/latest').then(r=>r.json()).then(j=>{if(j.tag_name){window._ver=j.tag_name;setVer()}}).catch(()=>{});
-function setVer(){var v=document.getElementById('ver');if(!window._ver){v.textContent='';return}v.textContent=(ocLang()==='zh'?'最新 ':'latest ')+window._ver}
-document.addEventListener('oc-lang',setVer);
 
 // live cat: same as the app — peeks in from the edge, blinks, eyes follow the pointer (max 9/7 in the cat's frame),
 // leans out 22 on hover, ears perk (rotate 0, scaleY 1.15) with "!" on hover / text selection / click
@@ -254,7 +260,7 @@ document.addEventListener('oc-lang',setVer);
 })();
 </script>
 <script>
-document.addEventListener('oc-lang',function(e){var v=document.getElementById('demoVid');if(!v)return;var l=e.detail==='en'?'en':'zh';var src=window.ocDemoSrc?ocDemoSrc(l):'OrdCat-demo-'+l+'.mp4';if(v.getAttribute('src')!==src){v.pause();v.setAttribute('poster','demo-'+l+'.jpg');v.setAttribute('src',src);v.load()}});
+document.addEventListener('oc-lang',function(e){var v=document.getElementById('demoVid');if(!v)return;var l=e.detail==='en'?'en':'zh';var src=window.ocDemoSrc?ocDemoSrc(l):'OrdCat-demo-'+l+'.mp4';if(v.getAttribute('src')!==src){v.pause();v.setAttribute('poster','demo-'+l+'.jpg?v=8');v.setAttribute('src',src);v.load()}});
 </script>
 </body>
 </html>

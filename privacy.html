@@ -5,7 +5,7 @@
 <nav><a class="brand" href="./"><img class="eyes" src="eyes.svg" alt="OrdCat"><span class="wm">OrdCat</span></a><span><a href="privacy.html"><span class="zh">隐私政策</span><span class="en">Privacy</span></a><a href="terms.html"><span class="zh">用户协议</span><span class="en">Terms</span></a><a href="impressum.html">Impressum</a><button class="tg" id="langBtn" onclick="ocToggleLang()">EN</button><button class="tg" id="themeBtn" onclick="ocCycleTheme()">◐</button></span></nav>
 <div class="zh">
 <h1>隐私政策</h1>
-<p class="date">更新日期：2026 年 11 月 27 日</p>
+<p class="date">更新日期：2026 年 12 月 16 日</p>
 <p class="lang"><a href="#de">Deutsche Fassung ↓</a></p>
 <p>OrdCat 是一款 macOS 桌面应用。我们的原则是：<b>能在你的 Mac 上完成的，就只留在你的 Mac 上</b>。本政策如实说明 OrdCat 应用和 ordcat.de 网站会处理哪些数据、存在哪里、发给谁。</p>
 
@@ -39,7 +39,7 @@
 <tr><td>你提交的回答、使用的模型名称</td><td>猫帮圈</td><td>任务发布者和你本人</td></tr>
 <tr><td>订阅、购买记录和小鱼干流水（付费和奖励）</td><td>开通付费功能、记账</td><td>仅你本人</td></tr>
 </table>
-<p>登录验证码邮件、订单确认和付款收据、换方案确认、扣款失败通知、订单未付完的提醒，以及取消、撤回的确认邮件（这些交易邮件统一用英文），通过 <b>Resend</b>（Resend Inc.，美国）从 noreply@ordcat.de 发出，Resend 会处理你的邮箱地址。</p>
+<p>登录验证码邮件、小鱼干到账确认、会员开通和续费通知，以及取消、撤回的确认邮件（这些交易邮件统一用英文），通过 <b>Resend</b>（Resend Inc.，美国）从 noreply@ordcat.de 发出，Resend 会处理你的邮箱地址。</p>
 <p>你可以随时在 设置 → 账号 中删除账号，账号和上表中的数据会一并删除（法律要求保留的付款记录除外，见第 6 条）。</p>
 
 <h2>5. 更新检查与下载</h2>
@@ -47,8 +47,8 @@
 
 <h2>6. 付款</h2>
 <ul>
-<li>购买会员、技能、加油包或小鱼干时，付款由 <b>Stripe Payments Europe, Ltd.</b>（爱尔兰都柏林）处理。你在付款页填写的卡号、银行信息、姓名、邮箱、账单地址由 Stripe 直接收集，按 <a href="https://stripe.com/de/privacy">Stripe 的隐私政策</a>处理；Stripe 也可能把数据传到美国（依据欧盟标准合同条款）。</li>
-<li>我们只从 Stripe 拿到并保存：Stripe 客户编号、购买的商品和金额、订阅状态和到期时间、付款是否成功。<b>我们拿不到完整卡号。</b></li>
+<li>小鱼干用稳定币 USDC（Solana 网络）或 USDT（Plasma 网络，USDT0）购买，你从自己的钱包直接转到 OrdCat 的钱包，不经过支付服务商。<b>我们拿不到你的银行或卡信息。</b></li>
+<li>为了把付款记到你的账户，我们保存：充值订单（金额、币种、网络、时间）、交易哈希、付款的钱包地址、链上确认状态，以及会员的开通、续费和到期时间。区块链上的交易本身是公开的，任何人都能看到，我们无法删除。人工退款时，我们还会保存你提供的收款钱包地址。</li>
 <li>这些数据和小鱼干流水存在 Supabase。</li>
 <li>法律依据：履行合同（GDPR 第 6 条第 1 款 b 项）；保存发票和账目是法定义务（第 6 条第 1 款 c 项），按德国税法保存 10 年，到期删除。删除账号时，法律要求保留的付款记录会继续保存到期满。</li>
 <li>通过官网「Verträge hier kündigen」或「Vertrag widerrufen」提交取消或撤回时，我们保存你填写的内容（邮箱、姓名、合同、理由、日期）、收到时间和 IP 地址的哈希值（用于防止滥用），存在 Supabase，并通过 Resend 给你发确认邮件。法律依据：GDPR 第 6 条第 1 款 b 项和 c 项（德国民法典 §312k、§356a）。这些记录作为凭证保存，到相关的法定保存期限届满后删除。</li>
@@ -72,7 +72,7 @@
 </div>
 <div class="en">
 <h1>Privacy Policy</h1>
-<p class="date">Last updated: 27 November 2026</p>
+<p class="date">Last updated: 16 December 2026</p>
 <p class="lang"><a href="#de">Deutsche Fassung ↓</a> This English text is a convenience translation; the German version prevails.</p>
 <p>OrdCat is a macOS desktop app. Our principle: <b>whatever can stay on your Mac, stays on your Mac</b>. This policy explains which data the OrdCat app and the ordcat.de website process, where it is stored and who receives it.</p>
 <h2>1. Controller</h2>
@@ -82,13 +82,13 @@
 <h2>3. Data sent to the AI provider you choose</h2>
 <p>Unless you use a plan's hosted models (see below), OrdCat does not provide an AI model. When you ask a question or use a feature, the content needed for it (your question, selected on-screen text or an image excerpt, relevant local memories) is sent <b>directly from your Mac to the provider you configured</b> (e.g. OpenAI, Anthropic, Google, DeepSeek, Groq, SiliconFlow, or a local Ollama). This data does not pass through our servers. The provider's privacy terms apply. If you have a plan and use <b>OrdCat's hosted models</b>, requests are relayed through our service on Supabase to the model provider we use; we only record how many messages you used and do not store your questions or answers. Passwords, keys and card numbers are masked locally before sending wherever possible.</p>
 <h2>4. Account and Cat Circle (optional)</h2>
-<p>Only if you create an account, we store with our processor <b>Supabase Inc.</b> (data centre in Singapore): email address and login data; username, display name and avatar (publicly retrievable); your Dried Fish balance; tasks you post including links and attachments (<b>visible to all signed-in users</b>, attachments retrievable via public links); your answers and the name of the model used (visible to the task poster); subscriptions, purchases and Dried Fish transactions (paid and reward), to provide paid features and keep accounts (visible only to you). Sign-in codes, order confirmations and receipts, plan-change confirmations, failed-payment notices, reminders about unfinished orders, and cancellation or withdrawal confirmations (these transactional emails are in English) are sent via <b>Resend Inc.</b> (USA). You can delete your account at any time in Settings; the data above is deleted with it, except payment records we must keep by law (see section 6).</p>
+<p>Only if you create an account, we store with our processor <b>Supabase Inc.</b> (data centre in Singapore): email address and login data; username, display name and avatar (publicly retrievable); your Dried Fish balance; tasks you post including links and attachments (<b>visible to all signed-in users</b>, attachments retrievable via public links); your answers and the name of the model used (visible to the task poster); subscriptions, purchases and Dried Fish transactions (paid and reward), to provide paid features and keep accounts (visible only to you). Sign-in codes, Dried Fish top-up confirmations, membership and renewal notices, and cancellation or withdrawal confirmations (these transactional emails are in English) are sent via <b>Resend Inc.</b> (USA). You can delete your account at any time in Settings; the data above is deleted with it, except payment records we must keep by law (see section 6).</p>
 <h2>5. Updates</h2>
 <p>The app regularly contacts <b>GitHub</b> (GitHub Inc., USA) to check for and download updates and to read a public configuration file. Your IP address is processed in the process; we do not send personal data.</p>
 <h2>6. Payments</h2>
 <ul>
-<li>When you buy a plan, a skill, a top-up or Dried Fish, the payment is processed by <b>Stripe Payments Europe, Ltd.</b> (Dublin, Ireland). Your card or bank details, name, email and billing address entered on the checkout page are collected directly by Stripe and handled under <a href="https://stripe.com/privacy">Stripe's privacy policy</a>; Stripe may also transfer data to the USA (based on the EU Standard Contractual Clauses).</li>
-<li>From Stripe we only receive and store: your Stripe customer ID, the items bought and amounts, subscription status and end of the current period, and whether the payment succeeded. <b>We never receive your full card number.</b></li>
+<li>Dried Fish is bought with the stablecoins USDC (Solana network) or USDT (Plasma network, USDT0), sent from your own wallet directly to OrdCat's wallet, without a payment provider. <b>We never receive your bank or card details.</b></li>
+<li>To credit a payment to your account we store: the top-up order (amount, coin, network, time), the transaction hash, the sending wallet address, the on-chain confirmation status, and when your membership started, renewed and ends. The blockchain transaction itself is public, visible to anyone, and cannot be deleted by us. For a manual refund we also store the wallet address you give us for it.</li>
 <li>This data and your Dried Fish transactions are stored with Supabase.</li>
 <li>Legal basis: performance of a contract (Art. 6(1)(b) GDPR); keeping invoices and accounting records is a legal obligation (Art. 6(1)(c) GDPR). Under German tax law we keep them for 10 years and then delete them. If you delete your account, payment records we are required to keep are retained until that period ends.</li>
 <li>When you use “Verträge hier kündigen” (cancel contracts) or “Vertrag widerrufen” (withdraw) on our website, we store what you enter (email, name, contract, reason, date), the time received and a hash of your IP address (to prevent abuse) with Supabase, and send you a confirmation email via Resend. Legal basis: Art. 6(1)(b) and (c) GDPR (sections 312k and 356a of the German Civil Code). We keep these records as proof until the applicable statutory retention periods end.</li>
@@ -106,7 +106,7 @@
 </div>
 <hr id="de">
 <h1>Datenschutzerklärung</h1>
-<p class="date">Stand: 27. November 2026</p>
+<p class="date">Stand: 16. Dezember 2026</p>
 <h2>1. Verantwortlicher</h2>
 <p>Axun Conor, Hedemannstraße 74, 78355 Hohenfels, Baden-Württemberg, Deutschland. E-Mail: <a href="mailto:support@ordcat.de">support@ordcat.de</a>.</p>
 <h2>2. Daten, die nur auf Ihrem Mac bleiben</h2>
@@ -114,13 +114,13 @@
 <h2>3. Übermittlung an den von Ihnen gewählten KI-Anbieter</h2>
 <p>Sofern Sie nicht die Modelle einer Mitgliedschaft nutzen (siehe unten), stellt OrdCat kein eigenes KI-Modell bereit. Wenn Sie eine Frage stellen oder eine Funktion nutzen, werden die dafür nötigen Inhalte (Ihre Frage, ausgewählter Bildschirmtext oder Bildausschnitt, relevante lokale Erinnerungen) <b>direkt von Ihrem Mac an den von Ihnen konfigurierten Anbieter</b> gesendet (z. B. OpenAI, Anthropic, Google, DeepSeek, Groq, SiliconFlow oder lokal Ollama). Diese Daten laufen nicht über unsere Server. Es gelten die Datenschutzbestimmungen des jeweiligen Anbieters. Nutzen Sie mit einer Mitgliedschaft die <b>von OrdCat bereitgestellten Modelle</b>, werden Anfragen über unseren Weiterleitungsdienst bei Supabase an den von uns eingesetzten Modellanbieter übermittelt; wir speichern dabei nur die Anzahl der verbrauchten Nachrichten, nicht Ihre Fragen und Antworten. Passwörter, Schlüssel und Kartennummern werden vor dem Senden lokal möglichst maskiert.</p>
 <h2>4. Konto und „Cat Circle“ (Katzen-Hilfekreis) (optional)</h2>
-<p>Nur wenn Sie ein Konto anlegen, speichern wir bei unserem Auftragsverarbeiter <b>Supabase Inc.</b> (Rechenzentrum Singapur): E-Mail-Adresse und Anmeldedaten; Benutzername, Anzeigename, Profilbild (öffentlich abrufbar); Ihr Trockenfisch-Guthaben; von Ihnen veröffentlichte Aufgaben einschließlich Links und Anhängen (<b>für alle angemeldeten Nutzer sichtbar</b>, Anhänge über öffentliche Links abrufbar); Ihre Antworten und den Namen des verwendeten Modells (sichtbar für den Aufgabensteller); Abonnements, Käufe und Trockenfisch-Buchungen (bezahlt und Bonus) zur Bereitstellung kostenpflichtiger Funktionen und zur Buchführung (nur für Sie sichtbar). Anmeldecodes, Bestell- und Zahlungsbestätigungen, Bestätigungen von Tarifwechseln, Hinweise auf fehlgeschlagene Zahlungen, Erinnerungen an nicht abgeschlossene Bestellungen sowie Bestätigungen von Kündigungen und Widerrufen (diese Transaktions-E-Mails sind auf Englisch) werden über <b>Resend Inc.</b> (USA) versendet. Sie können Ihr Konto jederzeit in den Einstellungen löschen; die genannten Daten werden dabei gelöscht, ausgenommen Zahlungsunterlagen, die wir gesetzlich aufbewahren müssen (siehe Ziffer 6).</p>
+<p>Nur wenn Sie ein Konto anlegen, speichern wir bei unserem Auftragsverarbeiter <b>Supabase Inc.</b> (Rechenzentrum Singapur): E-Mail-Adresse und Anmeldedaten; Benutzername, Anzeigename, Profilbild (öffentlich abrufbar); Ihr Trockenfisch-Guthaben; von Ihnen veröffentlichte Aufgaben einschließlich Links und Anhängen (<b>für alle angemeldeten Nutzer sichtbar</b>, Anhänge über öffentliche Links abrufbar); Ihre Antworten und den Namen des verwendeten Modells (sichtbar für den Aufgabensteller); Abonnements, Käufe und Trockenfisch-Buchungen (bezahlt und Bonus) zur Bereitstellung kostenpflichtiger Funktionen und zur Buchführung (nur für Sie sichtbar). Anmeldecodes, Bestätigungen über gutgeschriebenen Trockenfisch, Hinweise zu Abschluss und Verlängerung der Mitgliedschaft sowie Bestätigungen von Kündigungen und Widerrufen (diese Transaktions-E-Mails sind auf Englisch) werden über <b>Resend Inc.</b> (USA) versendet. Sie können Ihr Konto jederzeit in den Einstellungen löschen; die genannten Daten werden dabei gelöscht, ausgenommen Zahlungsunterlagen, die wir gesetzlich aufbewahren müssen (siehe Ziffer 6).</p>
 <h2>5. Updates</h2>
 <p>Die App ruft regelmäßig <b>GitHub</b> (GitHub Inc., USA) auf, um nach Updates zu suchen, diese herunterzuladen und eine öffentliche Konfigurationsdatei zu lesen. Dabei wird Ihre IP-Adresse verarbeitet; personenbezogene Daten senden wir dabei nicht.</p>
 <h2>6. Zahlungen</h2>
 <ul>
-<li>Beim Kauf einer Mitgliedschaft, eines Skills, einer Aufladung oder von Trockenfisch wird die Zahlung von der <b>Stripe Payments Europe, Ltd.</b> (Dublin, Irland) abgewickelt. Die auf der Zahlungsseite eingegebenen Karten- bzw. Bankdaten, Ihr Name, Ihre E-Mail-Adresse und Ihre Rechnungsanschrift werden unmittelbar von Stripe erhoben und nach der <a href="https://stripe.com/de/privacy">Datenschutzerklärung von Stripe</a> verarbeitet; Stripe kann Daten auch in die USA übermitteln (auf Grundlage der EU-Standardvertragsklauseln).</li>
-<li>Wir erhalten von Stripe und speichern ausschließlich: Ihre Stripe-Kundennummer, die gekauften Leistungen und Beträge, den Abostatus und das Ende des laufenden Zeitraums sowie die Information, ob die Zahlung erfolgreich war. <b>Ihre vollständige Kartennummer erhalten wir nicht.</b></li>
+<li>Trockenfisch wird mit den Stablecoins USDC (Netzwerk Solana) oder USDT (Netzwerk Plasma, USDT0) erworben, die Sie direkt aus Ihrer eigenen Wallet an die Wallet von OrdCat überweisen; ein Zahlungsdienstleister ist nicht beteiligt. <b>Bank- oder Kartendaten erhalten wir nicht.</b></li>
+<li>Um eine Zahlung Ihrem Konto zuzuordnen, speichern wir: den Aufladeauftrag (Betrag, Währung, Netzwerk, Zeitpunkt), den Transaktions-Hash, die absendende Wallet-Adresse, den Bestätigungsstatus auf der Blockchain sowie Beginn, Verlängerung und Ende Ihrer Mitgliedschaft. Die Blockchain-Transaktion selbst ist öffentlich, für jeden einsehbar und kann von uns nicht gelöscht werden. Bei einer manuellen Erstattung speichern wir zusätzlich die von Ihnen dafür angegebene Wallet-Adresse.</li>
 <li>Diese Daten und Ihre Trockenfisch-Buchungen werden bei Supabase gespeichert.</li>
 <li>Rechtsgrundlagen: Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO); die Aufbewahrung von Rechnungen und Buchungsbelegen ist eine rechtliche Verpflichtung (Art. 6 Abs. 1 lit. c DSGVO). Nach den steuerrechtlichen Vorschriften (u. a. § 147 AO, § 257 HGB) bewahren wir sie 10 Jahre auf und löschen sie danach. Bei Löschung Ihres Kontos werden gesetzlich aufzubewahrende Zahlungsunterlagen bis zum Ablauf dieser Frist weiter gespeichert.</li>
 <li>Nutzen Sie auf unserer Website „Verträge hier kündigen“ oder „Vertrag widerrufen“, speichern wir Ihre Angaben (E-Mail-Adresse, Name, Vertrag, Grund, Datum), den Zeitpunkt des Eingangs und einen Hashwert Ihrer IP-Adresse (zum Schutz vor Missbrauch) bei Supabase und senden Ihnen über Resend eine Bestätigung per E-Mail. Rechtsgrundlage: Art. 6 Abs. 1 lit. b und c DSGVO (§§ 312k, 356a BGB). Wir bewahren diese Unterlagen als Nachweis bis zum Ablauf der jeweiligen gesetzlichen Aufbewahrungsfristen auf.</li>
