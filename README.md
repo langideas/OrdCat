@@ -1,3 +1,23 @@
+# OrdCat 🐈‍⬛
+
+**An AI black cat that lives on the edge of your Mac screen — it sees, listens, talks and lends a paw.**
+住在 Mac 屏幕边上的 AI 小黑猫：会看、会听、会说、会帮你动手。
+
+[下载最新版 Download](https://github.com/langideas/OrdCat/releases/latest) · [官网 ordcat.de](https://ordcat.de) · [开发全过程 VibeCoding](https://github.com/langideas/OrdCat-VibeCoding)
+
+## 完整版 OrdCat
+
+原生 macOS App（Swift / AppKit），从 2026-11-13 起和 AI（Hark）一起开发，代码全部由 AI 编写。Releases 里的安装包是完整版，登录后使用托管模型；本仓库的源码是精简版 OrdCat Lite（见下文）。
+
+- 👀 看得懂屏幕：先用辅助功能读文字，读不到时在本机 OCR，需要时才把截图交给模型；指哪看哪
+- 🧠 本机记忆：屏幕时间线 + 全文检索 + 本机向量，「我的习惯」，提问时只发一小段相关内容
+- 🎙️ 实时语音：叫名字唤醒或按住说话，端到端语音模型，可以随时插话打断，边聊边开应用、记笔记、看屏幕
+- 🐾 技能：喵刷（陪你刷网页，相关才提醒）、喵手（在你同意后帮你点电脑）、喵传（会议 / 视频实时字幕翻译）、喵哨（订阅源重要提醒）
+- 📝 喵记录、小猫提醒、选中文字翻译 / 解释
+- 🐟 喵分享、账号和会员；🔒 安装包签名，App 验签后自动更新
+
+---
+
 # OrdCat Lite 🐈‍⬛
 
 **A cozy cat in your island & desktop. Less burden, low power, always with you.**
