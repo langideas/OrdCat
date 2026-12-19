@@ -1,5 +1,7 @@
 # OrdCat 🐈‍⬛
 
+[![Release](https://img.shields.io/github/v/release/langideas/OrdCat)](https://github.com/langideas/OrdCat/releases/latest) [![License: Source-available](https://img.shields.io/badge/license-source--available-orange)](LICENSE) [![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)](https://github.com/langideas/OrdCat/releases/latest) [![Companion: Agent Playbook](https://img.shields.io/badge/companion-Agent%20Playbook-blue)](https://github.com/langideas/Agent-Playbook) [![X: @LangIdeas](https://img.shields.io/badge/X-%40LangIdeas-black?logo=x)](https://x.com/LangIdeas)
+
 **An AI black cat that lives on the edge of your Mac screen — it sees, listens, talks and lends a paw.**
 住在 Mac 屏幕边上的 AI 小黑猫：会看、会听、会说、会帮你动手。
 
